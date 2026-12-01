@@ -26,6 +26,7 @@ export const useEditorStore = create((set, get) => ({
   selection: [],
   layers: [],
   zoom: 1,
+  presetName: "Portrait Post",
   size: { width: 1080, height: 1350 },
   title: "Form Studies",
   thumbnail: "",

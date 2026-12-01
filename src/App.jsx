@@ -14,7 +14,8 @@ import TopToolbar from "./components/TopToolbar";
 import LeftSidebar from "./components/LeftSidebar";
 import PropertiesPanel from "./components/PropertiesPanel";
 import { IconButton, Modal } from "./components/Controls";
-import { download, PRESETS, validSize } from "./editor/project";
+import CanvasSizeSelector from "./components/CanvasSizeSelector";
+import { download } from "./editor/project";
 import { useEditorStore } from "./store/useEditorStore";
 
 const shortcuts = [
@@ -34,6 +35,7 @@ export default function App() {
   const {
     title,
     size,
+    presetName,
     tool,
     update,
     cursor,
@@ -44,8 +46,7 @@ export default function App() {
     thumbnail,
   } = useEditorStore();
   const [dialog, setDialog] = useState("");
-  const [dims, setDims] = useState(size),
-    [format, setFormat] = useState("png"),
+  const [format, setFormat] = useState("png"),
     [scale, setScale] = useState(1);
   const [preview, setPreview] = useState(""),
     [rendering, setRendering] = useState(false);
@@ -76,7 +77,6 @@ export default function App() {
   useEffect(() => () => clearTimeout(timer.current), []);
   function modal(name) {
     setPanel("");
-    setDims(size);
     setDialog(name);
     if (name === "preview") {
       const id = ++previewRequest.current;
@@ -214,56 +214,12 @@ export default function App() {
         </div>
       )}
       {dialog === "resize" && (
-        <Modal title="Resize artboard" close={close}>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (validSize(+dims.width) && validSize(+dims.height)) {
-                run("resize", +dims.width, +dims.height);
-                close();
-              }
-            }}
-          >
-            <label className="field-label">
-              Preset
-              <select
-                value={
-                  PRESETS.find(
-                    (p) => p.width === +dims.width && p.height === +dims.height,
-                  )?.name || "Custom size"
-                }
-                onChange={(e) => {
-                  const p = PRESETS.find((p) => p.name === e.target.value);
-                  setDims(p || { width: "", height: "" });
-                }}
-              >
-                {[...PRESETS.map((p) => p.name), "Custom size"].map((p) => (
-                  <option key={p}>{p}</option>
-                ))}
-              </select>
-            </label>
-            <div className="two-cols">
-              {["width", "height"].map((k) => (
-                <label className="field-label capitalize" key={k}>
-                  {k} (px)
-                  <input
-                    required
-                    type="number"
-                    min="64"
-                    max="4096"
-                    step="1"
-                    value={dims[k]}
-                    onChange={(e) => setDims({ ...dims, [k]: e.target.value })}
-                  />
-                </label>
-              ))}
-            </div>
-            <p className="hint">
-              Resizing preserves layer positions and sizes.
-            </p>
-            <button className="primary full">Apply size</button>
-          </form>
-        </Modal>
+        <CanvasSizeSelector
+          size={size}
+          name={presetName}
+          resize={(w, h, name) => run("resize", w, h, name)}
+          close={close}
+        />
       )}
       {dialog === "preview" && (
         <Modal title="Design preview" close={close} wide>

@@ -1,8 +1,4 @@
-export const PRESETS = [
-  { name: "Poster", width: 1080, height: 1350 },
-  { name: "Instagram Post", width: 1080, height: 1080 },
-  { name: "YouTube Thumbnail", width: 1280, height: 720 },
-];
+export { canvasPresets as PRESETS } from "../data/presets.js";
 export const LOCAL_KEY = "forma.document.v1";
 export const FIELDS = [
   "id",

@@ -1,45 +1,14 @@
 import { cache } from "fabric";
 
-export const GOOGLE_FONTS = [
-  "Inter",
-  "Roboto",
-  "Open Sans",
-  "Lato",
-  "Montserrat",
-  "Poppins",
-  "Raleway",
-  "Nunito",
-  "Work Sans",
-  "DM Sans",
-  "Oswald",
-  "Manrope",
-  "Playfair Display",
-  "Merriweather",
-  "Lora",
-  "PT Serif",
-  "Space Grotesk",
-  "IBM Plex Mono",
-  "Bebas Neue",
-  "DM Serif Display",
-];
+import { premium, normal, googleStylesheet } from "../data/fonts.js";
+const googleFamilies = new Set([...premium, ...normal]);
 const sheets = new Map();
-const singleWeight = new Set(["Bebas Neue", "DM Serif Display"]);
-const noItalic = new Set(["Oswald", "Manrope", "Space Grotesk", "Bebas Neue"]);
 function stylesheet(family) {
   if (sheets.has(family)) return sheets.get(family);
   const promise = new Promise((resolve, reject) => {
     const link = document.createElement("link");
-    const axes = singleWeight.has(family)
-      ? ""
-      : noItalic.has(family)
-        ? ":wght@400;700"
-        : ":ital,wght@0,400;0,700;1,400;1,700";
     link.rel = "stylesheet";
-    link.href =
-      "https://fonts.googleapis.com/css2?family=" +
-      encodeURIComponent(family).replaceAll("%20", "+") +
-      axes +
-      "&display=swap";
+    link.href = googleStylesheet(family);
     const failure = () => {
       clearTimeout(timer);
       link.remove();
@@ -69,7 +38,7 @@ export async function ensureFont(
   style = "normal",
   text = "Aa",
 ) {
-  if (!GOOGLE_FONTS.includes(family)) return;
+  if (!googleFamilies.has(family)) return;
   await stylesheet(family);
   const faces = await document.fonts.load(
     style + " " + weight + ' 32px "' + family + '"',
@@ -81,7 +50,7 @@ export async function ensureFont(
 export async function loadSceneFonts(objects) {
   const styles = new Map();
   for (const o of objects)
-    if (GOOGLE_FONTS.includes(o.fontFamily)) {
+    if (googleFamilies.has(o.fontFamily)) {
       const key = [o.fontFamily, o.fontWeight, o.fontStyle].join("/");
       const prior = styles.get(key);
       styles.set(key, {

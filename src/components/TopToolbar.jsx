@@ -166,6 +166,16 @@ export default function TopToolbar({ modal, notify }) {
                   Download editor source
                 </a>
               )}
+              <button
+                className="mobile-resize"
+                onClick={() => {
+                  setMenu(false);
+                  modal("resize");
+                }}
+              >
+                <Scaling />
+                Resize canvas
+              </button>
               <button onClick={save}>
                 <FileDown />
                 Save project JSON

@@ -32,6 +32,19 @@ import { protect, setFilter, orderLayers } from "../editor/inspector";
 import { applyTextStyle, textGradient } from "../editor/textAppearance";
 import { replaceBackground } from "../utils/bgRemover";
 
+import {
+  applyImageEffect,
+  applyTextEffect,
+  cornerRadius,
+  setCorners,
+} from "../editor/effects";
+import {
+  premiumPalette,
+  imageEffects,
+  textEffects,
+  canvasPresets,
+} from "../data/presets";
+
 const state = useEditorStore.getState;
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 FabricObject.ownDefaults.cornerColor = "#ffffff";
@@ -83,6 +96,7 @@ export default function CanvasEditor({ notify }) {
       format: "forma",
       version: 1,
       title: state().title,
+      presetName: state().presetName,
       width,
       height,
       scene: serializeScene(canvas),
@@ -219,7 +233,15 @@ export default function CanvasEditor({ notify }) {
         const resized = width !== doc.width || height !== doc.height;
         width = doc.width;
         height = doc.height;
-        update({ title: doc.title, size: { width, height } });
+        const matching = canvasPresets.filter(
+          (p) => p.width === width && p.height === height,
+        );
+        const presetName =
+          doc.presetName === "Custom size"
+            ? "Custom size"
+            : (matching.find((p) => p.name === doc.presetName) || matching[0])
+                ?.name || "Custom size";
+        update({ title: doc.title, presetName, size: { width, height } });
         if (resized || !initialized) fit();
         canvas.requestRenderAll();
         refresh();
@@ -272,23 +294,26 @@ export default function CanvasEditor({ notify }) {
         if (!abort.signal.aborted) update({ busy: false });
       }
     }
-    function resize(w, h) {
+    function resize(w, h, name = "Custom size") {
       if (!validSize(w) || !validSize(h))
         throw new Error("Use whole numbers between 64 and 4096 pixels.");
       finishText();
       const bg = canvas.backgroundColor;
       if (typeof bg !== "string" && bg?.coords) {
-        const c = bg.coords;
-        canvas.backgroundColor = linearGradient(
-          { width: w, height: h },
-          bg.colorStops[0].color,
-          bg.colorStops.at(-1).color,
-          c.x2 === 0 ? "vertical" : c.y2 === 0 ? "horizontal" : "diagonal",
-        );
+        if (bg.gradientUnits === "pixels") {
+          const c = bg.coords;
+          bg.coords = {
+            x1: (c.x1 * w) / width,
+            y1: (c.y1 * h) / height,
+            x2: (c.x2 * w) / width,
+            y2: (c.y2 * h) / height,
+          };
+        }
       }
       if (canvas.backgroundImage) coverBackground(canvas.backgroundImage, w, h);
       width = w;
       height = h;
+      update({ presetName: name });
       fit();
       commit("Resize artboard");
     }
@@ -561,6 +586,62 @@ export default function CanvasEditor({ notify }) {
         );
         commit("Change gradient");
       },
+      palette(name) {
+        const entry = premiumPalette.find((p) => p.name === name);
+        if (!entry) return;
+        canvas.backgroundImage = undefined;
+        const { colors } = entry;
+        if (colors.length === 1) canvas.backgroundColor = colors[0];
+        else {
+          const gradient = linearGradient(
+            { width, height },
+            colors[0],
+            colors.at(-1),
+          );
+          gradient.colorStops = colors.map((color, i) => ({
+            offset: i / (colors.length - 1),
+            color,
+          }));
+          canvas.backgroundColor = gradient;
+        }
+        commit("Apply " + name);
+      },
+      imageEffect(name) {
+        const preset = imageEffects.find((item) => item.name === name);
+        if (preset && canvas.getActiveObject()?.type === "image")
+          edit("Apply " + name, (o) => applyImageEffect(o, preset));
+      },
+      textEffect(name) {
+        const preset = textEffects.find((item) => item.name === name);
+        if (
+          preset &&
+          typeof canvas.getActiveObject()?.removeStyle === "function"
+        )
+          edit("Apply " + name, (o) => applyTextEffect(o, preset));
+      },
+      corners(value, preview = false) {
+        edit("Round image corners", (o) => setCorners(o, value), preview);
+      },
+      imageShadow(amount, preview = false) {
+        edit(
+          "Adjust image shadow",
+          (o) => {
+            const edge = Math.min(o.width, o.height);
+            o.set(
+              "shadow",
+              amount > 0
+                ? new Shadow({
+                    color: "rgba(0,0,0," + amount + ")",
+                    blur: edge * 0.06,
+                    offsetX: 0,
+                    offsetY: edge * 0.025,
+                  })
+                : null,
+            );
+          },
+          preview,
+        );
+      },
       applyTemplate: (doc) =>
         transaction(async () => {
           finishText();
@@ -673,6 +754,7 @@ export default function CanvasEditor({ notify }) {
       },
       crop(ratio) {
         edit("Crop image", (o) => {
+          const radius = cornerRadius(o);
           const original = o.getOriginalSize(),
             w = ratio
               ? Math.min(original.width, original.height * ratio)
@@ -684,6 +766,7 @@ export default function CanvasEditor({ notify }) {
             cropX: (original.width - w) / 2,
             cropY: (original.height - h) / 2,
           });
+          if (radius) setCorners(o, radius);
         });
       },
       finalize: (label) => commit(label),

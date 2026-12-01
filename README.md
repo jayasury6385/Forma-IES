@@ -34,8 +34,8 @@ Run `npm test` for core and mounted-workspace integration tests. Run `npm run bu
 
 - Choose a template to replace the artboard. Undo restores the preceding design. Text combinations insert two editable layers selected together. Click outside the selection, then double-click a text layer to edit its contents.
 - Pick or drop local PNG, JPEG or WebP files. Dropping on the artboard positions the image at the pointer. Multiple images are staggered. Images larger than 2400 px on their longest side are reduced on import.
-- Use the Background tab for solid fills, directional two-stop gradients and cover-fit images. Shape and text fill controls operate on the selected layer.
-- Use the inspector for transforms, layer order, opacity, locks, duplication and deletion. Text layers expose 20 on-demand Google font families, custom WOFF2 import, formatting and shadow settings. Image layers expose flipping, centered aspect-ratio crops, brightness, contrast, saturation and blur.
+- Use the Background tab for solid fills, directional gradients, the ten Premium Palette swatches and cover-fit images. Shape and text fill controls operate on the selected layer.
+- Use the inspector for transforms, layer order, opacity, locks, duplication and deletion. Text layers expose 100 on-demand Google font families, custom WOFF2 import, formatting and shadow settings. Image layers expose flipping, centered aspect-ratio crops, brightness, contrast, saturation and blur.
 - The Document tab lists all layers, including hidden and locked layers, and the current session's history. Locked objects remain selectable for unlocking.
 - Smart guides snap the moving selection to artboard or neighboring layer edges and centers within five screen pixels. Hold Alt while dragging to bypass snapping. Guides are drawn on the editing canvas and excluded from exports.
 - Use the project menu beside the title to save or open JSON. PNG/JPG exports support 1× and 2× document dimensions. Artwork, local images and imported fonts travel with the JSON file. Google font families load on demand via the Google Fonts CSS API. Offline reopening uses fallback type for unavailable Google fonts.
@@ -64,3 +64,11 @@ Successful removal replaces the layer's original image data, keeps the crop, fil
 Text fill supports solid and two-stop horizontal gradients. Solid fill accepts a color picker, presets and three- or six-digit hex input. The inspector also controls highlight, outline and shadow. Styling applies to the entire selected text layer and preserves inline formatting outside the properties edited. Slider drags preview live and commit on release.
 
 The background-removal dependency is distributed under the GNU AGPL v3. Its license and third-party notices are in `public/licenses/`. The deployed project menu provides the complete editor source under **Download editor source**.
+
+## Effects, canvas sizes and fonts
+
+The image inspector includes seven one-click filter presets with previews generated from the selected image. Original clears the filter stack. The vignette darkens image edges, while shadow intensity controls a separate outer shadow. Rounded corners use a Fabric rectangular clip path. The six text presets apply editable fills, strokes and shadows to the selected text layer. Each preset is a single undoable edit.
+
+Choose **Resize** to search by platform, format or dimensions. Selecting one of the 14 presets fits the new artboard into the workspace. The custom form supports a locked aspect ratio with integer pixel rounding. **Background → Premium Palette** contains eight three-stop gradients and two matte solids.
+
+The font dropdown contains 40 Premium and 60 Normal Google families. These are editorial groupings. Visible rows request previews on opening or scrolling, and focusing or selecting a family also loads it. Local and imported fonts are available in their own section. The complete catalogs live in `src/data/fonts.js` and `src/data/presets.js`.

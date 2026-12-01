@@ -25,7 +25,10 @@ import {
 } from "lucide-react";
 import { useEditorStore } from "../store/useEditorStore";
 import { pickerHex } from "../editor/textAppearance";
-import { GOOGLE_FONTS } from "../editor/fonts";
+import FontPicker from "./FontPicker";
+import { ImageEffectGallery, TextEffectGallery } from "./EffectGallery";
+import { cornerRadius } from "../editor/effects";
+import { Color } from "fabric";
 import { filterValue } from "../editor/inspector";
 import { DocumentSettings } from "./DocumentPanels";
 import { IconButton, Toggle } from "./Controls";
@@ -340,16 +343,6 @@ function TextSettings({ object, execute, fonts }) {
   const file = useRef(null),
     style = object.text?.length ? object.getStyleAtPosition(0, true) : object,
     family = style.fontFamily ?? object.fontFamily;
-  const families = [
-    ...new Set([
-      "Arial",
-      "Georgia",
-      "Courier New",
-      ...GOOGLE_FONTS,
-      ...fonts.map((f) => f.family),
-      family,
-    ]),
-  ];
   const apply = (v) => execute("textStyle", v);
   const shadow = object.shadow;
   const changeShadow = (patch, preview = false) =>
@@ -368,19 +361,11 @@ function TextSettings({ object, execute, fonts }) {
     <>
       <section>
         <h3>Typography</h3>
-        <label className="field-label">
-          Font family
-          <select
-            value={family}
-            onChange={(e) => execute("setFont", e.target.value)}
-          >
-            {families.map((f) => (
-              <option key={f} value={f}>
-                {fonts.find((g) => g.family === f)?.label || f}
-              </option>
-            ))}
-          </select>
-        </label>
+        <FontPicker
+          family={family}
+          fonts={fonts}
+          choose={(name) => execute("setFont", name)}
+        />
         <button className="import-font" onClick={() => file.current.click()}>
           <Plus size={13} />
           Import WOFF2 font
@@ -471,6 +456,7 @@ function TextSettings({ object, execute, fonts }) {
           />
         </div>
       </section>
+      <TextEffectGallery execute={execute} />
       <TextPaint object={object} execute={execute} />
       <section>
         <Toggle
@@ -551,7 +537,9 @@ function BackgroundRemoval({ execute, locked, busy }) {
 function ImageSettings({ object, execute }) {
   return (
     <section>
-      <h3>Image</h3>
+      <h3>Image effects</h3>
+      <ImageEffectGallery object={object} execute={execute} />
+      <h3>Image adjustments</h3>
       <div className="format-tools">
         <IconButton
           label="Flip horizontal"
@@ -584,16 +572,35 @@ function ImageSettings({ object, execute }) {
           <option value={4 / 5}>Portrait · 4:5</option>
         </select>
       </label>
-      {["brightness", "contrast", "saturation", "blur"].map((k) => (
+      {["brightness", "contrast", "saturation", "blur", "vignette"].map((k) => (
         <Slider
           key={k}
           label={k[0].toUpperCase() + k.slice(1)}
-          min={k === "blur" ? 0 : -100}
+          min={k === "blur" || k === "vignette" ? 0 : -100}
           value={Math.round(filterValue(object, k) * 100)}
           preview={(n) => execute("imageFilter", k, n / 100, true)}
           finish={() => execute("finalize", "Adjust " + k)}
         />
       ))}
+      <Slider
+        label="Shadow intensity"
+        suffix="%"
+        value={
+          object.shadow
+            ? Math.round(new Color(object.shadow.color).getAlpha() * 100)
+            : 0
+        }
+        preview={(v) => execute("imageShadow", v / 100, true)}
+        finish={() => execute("finalize", "Adjust image shadow")}
+      />
+      <Slider
+        label="Rounded corners"
+        suffix=" px"
+        max={Math.floor(Math.min(object.width, object.height) / 2)}
+        value={Math.round(cornerRadius(object))}
+        preview={(v) => execute("corners", v, true)}
+        finish={() => execute("finalize", "Round image corners")}
+      />
     </section>
   );
 }

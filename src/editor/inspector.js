@@ -1,5 +1,7 @@
 import { filters } from "fabric";
+import { Vignette } from "./effects.js";
 const classes = {
+  vignette: Vignette,
   brightness: filters.Brightness,
   contrast: filters.Contrast,
   saturation: filters.Saturation,

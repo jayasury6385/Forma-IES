@@ -19,7 +19,7 @@ import {
   Moon,
 } from "lucide-react";
 import { useEditorStore } from "../store/useEditorStore";
-import { PRESETS } from "../editor/project";
+
 import { Toggle } from "./Controls";
 
 function LayerIcon({ layer }) {
@@ -28,12 +28,10 @@ function LayerIcon({ layer }) {
   return <Icon size={16} strokeWidth={1.65} />;
 }
 export function Navigator({ run, modal, mobile, close }) {
-  const { layers, selection, size, thumbnail, entries, cursor, busy } =
+  const { layers, selection, thumbnail, entries, cursor, busy } =
     useEditorStore();
   const [tab, setTab] = useState("Layers");
-  const preset = PRESETS.find(
-    (p) => p.width === size.width && p.height === size.height,
-  );
+  const presetName = useEditorStore((s) => s.presetName);
   return (
     <aside
       className={"panel navigator " + (mobile ? "mobile-open" : "")}
@@ -69,7 +67,7 @@ export function Navigator({ run, modal, mobile, close }) {
           </span>
           <span>
             <strong>Artboard 1</strong>
-            <small>{preset?.name || "Custom size"}</small>
+            <small>{presetName}</small>
           </span>
           <span className="selected-dot" />
         </button>
@@ -158,9 +156,7 @@ export function DocumentSettings({
     paperColor: color,
     busy,
   } = useEditorStore();
-  const preset = PRESETS.find(
-    (p) => p.width === size.width && p.height === size.height,
-  );
+  const presetName = useEditorStore((s) => s.presetName);
   return (
     <aside
       className={"panel settings " + (mobile ? "mobile-open" : "")}
@@ -184,25 +180,15 @@ export function DocumentSettings({
           <h3>Artboard</h3>
           <Frame size={15} />
         </div>
-        <label className="field-label" htmlFor="preset">
-          Preset
-        </label>
-        <div className="select-wrap">
-          <select
-            id="preset"
-            value={preset?.name || "Custom size"}
-            onChange={(e) => {
-              const p = PRESETS.find((p) => p.name === e.target.value);
-              if (p) run("resize", p.width, p.height);
-              else modal("resize");
-            }}
-          >
-            {[...PRESETS.map((p) => p.name), "Custom size"].map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
+        <span className="field-label">Preset</span>
+        <button
+          className="picker-trigger"
+          aria-label="Select canvas size"
+          onClick={() => modal("resize")}
+        >
+          {presetName}
           <ChevronDown size={14} />
-        </div>
+        </button>
         <div className="two-cols dimensions">
           {[
             ["W", size.width],

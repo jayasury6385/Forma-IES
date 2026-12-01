@@ -20,6 +20,13 @@ test("mounted workspace shares one canvas across assets, inspector, project hist
     observe() {}
     disconnect() {}
   };
+  // jsdom provides dialog elements but does not implement their native modal methods.
+  env.window.HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute("open", "");
+  };
+  env.window.HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute("open");
+  };
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   const storage = new Map([[LOCAL_KEY, JSON.stringify(templates[0].project)]]);
   globalThis.localStorage = {
@@ -68,10 +75,57 @@ test("mounted workspace shares one canvas across assets, inspector, project hist
       assert.ok(target, "Missing control " + label);
       await act(async () => target.click());
     };
+    async function inputValue(input, value) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(
+          window.HTMLInputElement.prototype,
+          "value",
+        ).set.call(input, value);
+        input.dispatchEvent(new window.Event("input", { bubbles: true }));
+      });
+    }
+    const viewport = mount.querySelector(".viewport");
+    Object.defineProperties(viewport, {
+      clientWidth: { value: 920 },
+      clientHeight: { value: 800 },
+    });
+    await click("Resize canvas");
+    await inputValue(
+      mount.querySelector('input[aria-label="Search canvas sizes"]'),
+      "3508",
+    );
+    assert.equal(mount.querySelectorAll(".size-option").length, 1);
+    await act(async () => mount.querySelector(".size-option").click());
+    assert.deepEqual(store.getState().size, { width: 2480, height: 3508 });
+    assert.ok(Math.abs(store.getState().zoom - 644 / 3508) < 1e-6);
+    await click("Resize canvas");
+    await click("Lock aspect ratio");
+    const [w, h] = mount.querySelectorAll(".custom-dims input");
+    await inputValue(w, "1240");
+    assert.equal(h.value, "1754");
+    await click("Apply custom size");
+    assert.deepEqual(store.getState().size, { width: 1240, height: 1754 });
+    await run("travel", "undo");
+    assert.equal(store.getState().presetName, "Poster A4");
+    await run("travel", "undo");
     await click("Text", "[role=tab]");
     await click("Heading");
     assert.equal(canvas.getActiveObject().text, "Heading");
-    assert.ok(mount.querySelector('select option[value="Poppins"]'));
+    assert.equal(
+      document.head.querySelectorAll('link[href*="fonts.googleapis.com"]')
+        .length,
+      0,
+    );
+    await click("Font family: Arial");
+    assert.equal(mount.querySelectorAll(".font-list > button").length, 40);
+    await click("Normal 60");
+    assert.equal(mount.querySelectorAll(".font-list > button").length, 60);
+    const option = mount.querySelector('[data-family="Poppins"]');
+    assert.equal(
+      option.style.fontFamily.replaceAll('"', ""),
+      "Poppins, sans-serif",
+    );
+    await click("Font family: Arial");
     await click("Bold");
     await click("Underline");
     assert.equal(canvas.getActiveObject().underline, true);
@@ -109,8 +163,22 @@ test("mounted workspace shares one canvas across assets, inspector, project hist
     await click("Elements", "[role=tab]");
     for (const shape of ["Rectangle", "Circle", "Triangle", "Star", "Line"])
       await click(shape);
+    await click("Background", "[role=tab]");
+    await click("Champagne Gold");
+    const colors = canvas.backgroundColor.colorStops.map((s) => s.color);
+    assert.deepEqual(colors, ["#F5E6CC", "#EAD39B", "#D4AF37"]);
+    await run("resize", 1080, 1920, "Story / Reel Cover");
+    assert.deepEqual(
+      canvas.backgroundColor.colorStops.map((s) => s.color),
+      colors,
+    );
+    assert.equal(store.getState().presetName, "Story / Reel Cover");
+    await run("travel", "undo");
+    await run("travel", "redo");
+    assert.equal(store.getState().presetName, "Story / Reel Cover");
     await run("gradient", "#ff5533", "#6655ff", "horizontal");
     const styled = commands.document();
+    await run("select", canvas.getObjects().at(-1).id);
     validateProject(styled);
     await run("duplicate");
     assert.equal(canvas.size(), count + 6);
@@ -166,6 +234,11 @@ test("mounted workspace shares one canvas across assets, inspector, project hist
       await settle();
     });
     assert.equal(canvas.size(), beforeDrop + 1);
+    await click("Cool Moody");
+    assert.equal(canvas.getActiveObject().filters.at(-1).type, "Vignette");
+    await click("Original");
+    assert.equal(canvas.getActiveObject().filters.length, 0);
+    await run("corners", 4);
     await click("Flip horizontal");
     await run("imageFilter", "brightness", 0.2);
     await run("imageFilter", "contrast", 0.3);

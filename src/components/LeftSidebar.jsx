@@ -1,3 +1,4 @@
+import { premiumPalette } from "../data/presets";
 import { useRef, useState } from "react";
 import {
   LayoutTemplate,
@@ -88,6 +89,29 @@ function BackgroundTools({ close }) {
     [direction, setDirection] = useState("diagonal");
   return (
     <div className="asset-groups">
+      <section>
+        <h3>Premium Palette</h3>
+        <div className="palette-grid">
+          {premiumPalette.map(({ name, colors }) => (
+            <button
+              key={name}
+              className="palette-item"
+              title={colors.join(" → ")}
+              onClick={() => execute("palette", name)}
+            >
+              <span
+                style={{
+                  background:
+                    colors.length === 1
+                      ? colors[0]
+                      : "linear-gradient(135deg," + colors.join(",") + ")",
+                }}
+              />
+              <strong>{name}</strong>
+            </button>
+          ))}
+        </div>
+      </section>
       <section>
         <h3>Solid color</h3>
         <div className="swatches">
