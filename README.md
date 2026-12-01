@@ -1,6 +1,6 @@
-# Forma · Step 1
+# Forma Design Studio
 
-A single-artboard, browser-local design workspace built with React, Vite, Tailwind CSS, Lucide React, Fabric.js and Zustand.
+Forma is a browser-local React design editor built with Fabric.js 7.4, Zustand, Tailwind CSS, Vite and Lucide React. The workspace starts with an editable poster and restores the current document on reload when local storage is available.
 
 ## Run
 
@@ -11,48 +11,46 @@ npm ci
 npm run dev
 ```
 
-The development server prints its local URL. Run `npm test` for the editor regression checks and `npm run build` to generate the static production site in `dist/`. Use `npm run preview` to serve that build locally. The test suite uses Fabric's Node adapter and its optional native canvas dependency.
+Run `npm test` for core and mounted-workspace integration tests. Run `npm run build` to generate a static site in `dist/` and `npm run preview` to serve it. The test suite uses Fabric's Node adapter and its optional native canvas dependency.
 
-## Edit the sample
+## Editor files
 
-Select an object on the poster or choose its layer. Drag handles to scale or rotate. Double-click text to edit it. The hand tool pans the workspace. The floating toolbar adjusts zoom or fits the artboard. Smart guides align moving objects with the artboard or neighboring objects. Hold Alt while dragging to bypass snapping.
+| File                                       | Responsibility                                                                                              |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `src/components/LeftSidebar.jsx`           | Template gallery, text and paired styles, shapes, image import, backgrounds and document navigation         |
+| `src/components/PropertiesPanel.jsx`       | Selection-dependent layer, geometry, typography, image filter and shape controls                            |
+| `src/components/TopToolbar.jsx`            | Project title, JSON file menu, zoom, undo/redo, resize, preview and export actions                          |
+| `src/components/CanvasEditor.jsx`          | One Fabric canvas, scene transactions, view transforms, magnetic guides, drop handling and export rendering |
+| `src/store/useEditorStore.js`              | Live canvas reference, command dispatch, selection, document metadata and bounded snapshot history          |
+| `src/editor/templates.js`                  | Four editable JSON documents with native Fabric layers                                                      |
+| `src/editor/assets.js`                     | Text presets, shapes, gradients and image import                                                            |
+| `src/editor/fonts.js` and `customFonts.js` | On-demand Google Fonts CSS API and embedded WOFF2 faces                                                     |
+| `src/editor/inspector.js`                  | Layer ordering, transform locks and Fabric image filters                                                    |
+| `src/editor/project.js` and `snap.js`      | Forma v1 document validation and artboard-space alignment                                                   |
+| `src/App.jsx`                              | Workspace layout, mobile drawers, dialogs and downloads                                                     |
+| `test/`                                    | History, alignment, serialization, export and mounted React/Fabric interaction tests                        |
 
-Open the menu beside the project title to save or open a versioned JSON project. Embedded artwork travels with the file. Preview and raster exports render at the document dimensions independently of the current viewport. Closing an edit, moving an object, changing paper color, or resizing the artboard updates the local browser copy. Download JSON to keep a portable backup.
+## Editing
 
-## Project structure
+- Choose a template to replace the artboard. Undo restores the preceding design. Text combinations insert two editable layers selected together. Click outside the selection, then double-click a text layer to edit its contents.
+- Pick or drop local PNG, JPEG or WebP files. Dropping on the artboard positions the image at the pointer. Multiple images are staggered. Images larger than 2400 px on their longest side are reduced on import.
+- Use the Background tab for solid fills, directional two-stop gradients and cover-fit images. Shape and text fill controls operate on the selected layer.
+- Use the inspector for transforms, layer order, opacity, locks, duplication and deletion. Text layers expose 20 on-demand Google font families, custom WOFF2 import, formatting and shadow settings. Image layers expose flipping, centered aspect-ratio crops, brightness, contrast, saturation and blur.
+- The Document tab lists all layers, including hidden and locked layers, and the current session's history. Locked objects remain selectable for unlocking.
+- Smart guides snap the moving selection to artboard or neighboring layer edges and centers within five screen pixels. Hold Alt while dragging to bypass snapping. Guides are drawn on the editing canvas and excluded from exports.
+- Use the project menu beside the title to save or open JSON. PNG/JPG exports support 1× and 2× document dimensions. Artwork, local images and imported fonts travel with the JSON file. Google font families load on demand via the Google Fonts CSS API. Offline reopening uses fallback type for unavailable Google fonts.
+- Each project contains one artboard with integer dimensions from 64 to 4096 px per side and up to 500 layers. A resize retains object geometry. Undo history is bounded to 50 snapshots and prunes older snapshots for image-heavy projects. View, zoom and selection changes stay outside undo history. Step 1 JSON projects remain compatible.
+- Designs are saved in the browser's local storage. When storage is unavailable or full the toolbar shows “Download to save”. Use JSON export for portable backups.
 
-```text
-forma/
-├── .gitignore
-├── index.html
-├── package.json
-├── package-lock.json
-├── README.md
-├── vite.config.js
-├── src/
-│   ├── main.jsx
-│   ├── App.jsx
-│   ├── styles.css
-│   ├── assets/
-│   │   └── folded-torus.webp
-│   ├── components/
-│   │   ├── CanvasEditor.jsx
-│   │   ├── Controls.jsx
-│   │   └── DocumentPanels.jsx
-│   ├── editor/
-│   │   ├── project.js
-│   │   ├── sample.js
-│   │   └── snap.js
-│   └── store/
-│       └── useEditorStore.js
-└── test/
-    └── editor.test.js
-```
+## Shortcuts
 
-## Architecture
-
-- `CanvasEditor.jsx` owns the Fabric instance, event subscriptions, asynchronous initialization, zoom and pan, transformations, snapshots and rendering. It exposes a command interface to the React workspace. The built-in sample combines editable text, vector details and an original rendered sculpture.
-- `useEditorStore.js` holds the document metadata, viewport state and a bounded history of 50 snapshots. Editing after undo drops the redo branch. History moves only after asynchronous restoration succeeds. Imported scenes are hydrated on a temporary canvas before replacing the active scene.
-- `App.jsx` connects the command interface to the toolbar, responsive panels and dialogs. `DocumentPanels.jsx` provides document navigation and artboard settings. The Step 2 asset library and object-specific inspector can use the same command boundary.
-- Camera movement, tool changes, panel state and selection stay outside document history. Undo history lasts for the current editing session. The latest document survives a refresh when browser storage is available.
-- One document contains one artboard, with integer dimensions between 64 and 4096 px per side. A resize preserves layer coordinates. JSON import accepts the versioned Forma envelope and supported Fabric layer types. Files up to 16 MiB can be imported.
+| Action             | Keys                                                         |
+| ------------------ | ------------------------------------------------------------ |
+| Select / pan       | V / H                                                        |
+| Temporary pan      | Hold Space and drag                                          |
+| Nudge              | Arrow keys (Shift for 10 px)                                 |
+| Undo / redo        | Ctrl or Cmd + Z / Y (Shift + Z also redoes with Ctrl or Cmd) |
+| Duplicate          | Ctrl or Cmd + D                                              |
+| Delete selection   | Delete or Backspace                                          |
+| Zoom at pointer    | Ctrl or Cmd + scroll                                         |
+| Shortcut reference | ?                                                            |

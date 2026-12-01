@@ -1,8 +1,13 @@
 import { useEffect, useRef } from "react";
-import { Canvas, StaticCanvas, FabricObject, ActiveSelection } from "fabric";
+import {
+  Canvas,
+  StaticCanvas,
+  FabricObject,
+  ActiveSelection,
+  Shadow,
+} from "fabric";
 import { Frame, LoaderCircle } from "lucide-react";
 import { useEditorStore } from "../store/useEditorStore";
-import { createSample } from "../editor/sample";
 import {
   FIELDS,
   LOCAL_KEY,
@@ -10,6 +15,18 @@ import {
   validSize,
 } from "../editor/project";
 import { snapObject } from "../editor/snap";
+
+import {
+  addLayers,
+  makeText,
+  makePair,
+  makeShape,
+  readImage,
+  linearGradient,
+} from "../editor/assets";
+import { ensureFont, loadSceneFonts } from "../editor/fonts";
+import { installFaces, readFont } from "../editor/customFonts";
+import { protect, setFilter, orderLayers } from "../editor/inspector";
 
 const state = useEditorStore.getState;
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
@@ -20,12 +37,11 @@ FabricObject.ownDefaults.transparentCorners = false;
 FabricObject.ownDefaults.cornerSize = 9;
 
 // Fabric owns object geometry. React and Zustand only observe committed document changes.
-export default function CanvasEditor({ api, notify }) {
+export default function CanvasEditor({ notify }) {
   const host = useRef(null),
     surface = useRef(null),
     frame = useRef(null);
-  const guideX = useRef(null),
-    guideY = useRef(null);
+
   const grid = useEditorStore((s) => s.grid);
   const tool = useEditorStore((s) => s.tool);
   const size = useEditorStore((s) => s.size);
@@ -45,6 +61,8 @@ export default function CanvasEditor({ api, notify }) {
       zoom = 1,
       panX = 0,
       panY = 0;
+    let magnetic = {};
+    let customFonts = [];
     let autoFit = true,
       space = false,
       drag = null,
@@ -63,6 +81,7 @@ export default function CanvasEditor({ api, notify }) {
       width,
       height,
       scene: canvas.toObject(FIELDS),
+      fonts: customFonts,
     });
     function saveLocal(doc) {
       try {
@@ -119,6 +138,12 @@ export default function CanvasEditor({ api, notify }) {
       paintView();
     }
     function selectChanged() {
+      const active = canvas.getActiveObject();
+      if (active instanceof ActiveSelection)
+        protect(
+          active,
+          canvas.getActiveObjects().some((o) => o.locked),
+        );
       update({ selection: canvas.getActiveObjects().map((o) => o.id) });
     }
     function refresh() {
@@ -139,7 +164,10 @@ export default function CanvasEditor({ api, notify }) {
       update({
         layers,
         thumbnail,
-        paperColor: canvas.backgroundColor,
+        paperColor:
+          typeof canvas.backgroundColor === "string"
+            ? canvas.backgroundColor
+            : canvas.backgroundColor.colorStops[0].color,
         size: { width, height },
       });
       selectChanged();
@@ -160,6 +188,14 @@ export default function CanvasEditor({ api, notify }) {
       validateProject(doc);
       const staging = new StaticCanvas(null, { renderOnAddRemove: false });
       try {
+        await installFaces(doc.fonts || []);
+        const unavailable = await loadSceneFonts(doc.scene.objects);
+        if (unavailable.length)
+          notify(
+            "Using fallback type for " +
+              unavailable.join(", ") +
+              ". Reopen online to load the original fonts.",
+          );
         await staging.loadFromJSON(doc.scene, undefined, {
           signal: abort.signal,
         });
@@ -168,7 +204,12 @@ export default function CanvasEditor({ api, notify }) {
         staging.remove(...objects);
         canvas.discardActiveObject();
         canvas.clear();
-        canvas.backgroundColor = doc.scene.background;
+        canvas.backgroundColor = staging.backgroundColor;
+        canvas.backgroundImage = staging.backgroundImage;
+        if (canvas.backgroundImage) canvas.backgroundImage.canvas = canvas;
+        staging.backgroundImage = undefined;
+        customFonts = doc.fonts || [];
+        update({ customFonts });
         canvas.add(...objects);
         const resized = width !== doc.width || height !== doc.height;
         width = doc.width;
@@ -190,14 +231,20 @@ export default function CanvasEditor({ api, notify }) {
     }
     function removeSelected() {
       const objects = canvas.getActiveObjects();
-      if (!objects.length) return;
+      if (!objects.length || objects.some((o) => o.locked)) return;
       canvas.discardActiveObject();
       canvas.remove(...objects);
       commit("Delete selection");
     }
     async function duplicate() {
       const active = canvas.getActiveObject();
-      if (!active || state().busy) return;
+      if (
+        !active ||
+        state().busy ||
+        canvas.getActiveObjects().some((o) => o.locked)
+      )
+        return;
+      ensureRoom(canvas.getActiveObjects().length);
       update({ busy: true });
       try {
         const copy = await active.clone(FIELDS);
@@ -224,6 +271,17 @@ export default function CanvasEditor({ api, notify }) {
       if (!validSize(w) || !validSize(h))
         throw new Error("Use whole numbers between 64 and 4096 pixels.");
       finishText();
+      const bg = canvas.backgroundColor;
+      if (typeof bg !== "string" && bg?.coords) {
+        const c = bg.coords;
+        canvas.backgroundColor = linearGradient(
+          { width: w, height: h },
+          bg.colorStops[0].color,
+          bg.colorStops.at(-1).color,
+          c.x2 === 0 ? "vertical" : c.y2 === 0 ? "horizontal" : "diagonal",
+        );
+      }
+      if (canvas.backgroundImage) coverBackground(canvas.backgroundImage, w, h);
       width = w;
       height = h;
       fit();
@@ -244,23 +302,38 @@ export default function CanvasEditor({ api, notify }) {
       commit(object.visible ? "Show layer" : "Hide layer");
     }
     function clearGuides() {
-      guideX.current?.removeAttribute("style");
-      guideY.current?.removeAttribute("style");
+      magnetic = {};
+      canvas.requestRenderAll();
     }
     canvas.on("object:moving", ({ target, e }) => {
-      clearGuides();
-      if (!state().snap || e.altKey) return;
-      const { x, y } = snapObject(canvas, target, { width, height }, zoom);
-      if (x !== undefined)
-        Object.assign(guideX.current.style, {
-          display: "block",
-          left: x * zoom + "px",
-        });
-      if (y !== undefined)
-        Object.assign(guideY.current.style, {
-          display: "block",
-          top: y * zoom + "px",
-        });
+      magnetic =
+        state().snap && !e?.altKey
+          ? snapObject(canvas, target, { width, height }, zoom)
+          : {};
+    });
+    canvas.on("after:render", ({ ctx }) => {
+      // Export and thumbnail renders use a different canvas context.
+      if (
+        ctx !== canvas.contextContainer ||
+        (magnetic.x === undefined && magnetic.y === undefined)
+      )
+        return;
+      ctx.save();
+      ctx.transform(...canvas.viewportTransform);
+      ctx.lineWidth = 1 / zoom;
+      ctx.strokeStyle = "#cf3dba";
+      ctx.setLineDash([5 / zoom, 3 / zoom]);
+      ctx.beginPath();
+      if (magnetic.x !== undefined) {
+        ctx.moveTo(magnetic.x, 0);
+        ctx.lineTo(magnetic.x, height);
+      }
+      if (magnetic.y !== undefined) {
+        ctx.moveTo(0, magnetic.y);
+        ctx.lineTo(width, magnetic.y);
+      }
+      ctx.stroke();
+      ctx.restore();
     });
     canvas.on("mouse:up", clearGuides);
     canvas.on("selection:created", selectChanged);
@@ -339,7 +412,11 @@ export default function CanvasEditor({ api, notify }) {
       else if (key === "backspace" || key === "delete") {
         e.preventDefault();
         removeSelected();
-      } else if (offsets[e.key] && canvas.getActiveObject()) {
+      } else if (
+        offsets[e.key] &&
+        canvas.getActiveObject() &&
+        !canvas.getActiveObjects().some((o) => o.locked)
+      ) {
         e.preventDefault();
         const active = canvas.getActiveObject(),
           [dx, dy] = offsets[e.key],
@@ -385,7 +462,198 @@ export default function CanvasEditor({ api, notify }) {
         await out.dispose();
       }
     }
+    function ensureRoom(count) {
+      if (canvas.size() + count > 500)
+        throw new Error("A project supports up to 500 layers.");
+    }
+    function insert(objects, label) {
+      ensureRoom(objects.length);
+      finishText();
+      addLayers(canvas, objects);
+      update({ tool: "select" });
+      commit(label);
+    }
+    function editableObjects() {
+      const objects = canvas.getActiveObjects();
+      return objects.some((o) => o.locked) ? [] : objects;
+    }
+    function edit(label, apply, preview = false) {
+      const objects = editableObjects();
+      if (!objects.length) return;
+      objects.forEach((o) => {
+        apply(o);
+        o.setCoords();
+      });
+      canvas.requestRenderAll();
+      if (!preview) commit(label);
+    }
+    async function transaction(job) {
+      if (state().busy) return;
+      update({ busy: true });
+      try {
+        await job();
+      } finally {
+        if (!abort.signal.aborted) update({ busy: false });
+      }
+    }
+    function coverBackground(image, w, h) {
+      const scale = Math.max(w / image.width, h / image.height);
+      image.set({
+        originX: "center",
+        originY: "center",
+        left: w / 2,
+        top: h / 2,
+        scaleX: scale,
+        scaleY: scale,
+      });
+    }
+    async function upload(files, point, background = false) {
+      if (!files.length) return;
+      await transaction(async () => {
+        const objects = [];
+        if (!background) ensureRoom(files.length);
+        try {
+          for (const file of files)
+            objects.push(
+              await readImage(file, { width, height }, point, abort.signal),
+            );
+          abort.signal.throwIfAborted();
+        } catch (e) {
+          objects.forEach((o) => o.dispose());
+          throw e;
+        }
+        if (background) {
+          const image = objects[0];
+          coverBackground(image, width, height);
+          canvas.backgroundImage = image;
+          image.canvas = canvas;
+          commit("Set background image");
+        } else {
+          objects.forEach((o, i) =>
+            o.set({ left: o.left + i * 16, top: o.top + i * 16 }),
+          );
+          insert(objects, "Add image" + (objects.length > 1 ? "s" : ""));
+        }
+      });
+    }
     const controller = {
+      report: error,
+      addText: (name) =>
+        insert([makeText(name, { width, height })], "Add " + name),
+      addPair: (pair) =>
+        insert(makePair(pair, { width, height }), "Add " + pair.name + " text"),
+      addShape: (name) =>
+        insert([makeShape(name, { width, height })], "Add " + name),
+      upload,
+      gradient(first, last, direction) {
+        canvas.backgroundImage = undefined;
+        canvas.backgroundColor = linearGradient(
+          { width, height },
+          first,
+          last,
+          direction,
+        );
+        commit("Change gradient");
+      },
+      applyTemplate: (doc) =>
+        transaction(async () => {
+          finishText();
+          await restore(doc);
+          fit();
+          commit("Apply " + doc.title);
+        }),
+      properties(values, preview = false) {
+        edit("Change properties", (o) => o.set(values), preview);
+      },
+      dimension(key, value) {
+        edit("Resize layer", (o) => {
+          const base = key === "width" ? o.width : o.height;
+          if (base) o.set(key === "width" ? "scaleX" : "scaleY", value / base);
+        });
+      },
+      shadow(values) {
+        edit("Change text shadow", (o) =>
+          o.set("shadow", values ? new Shadow(values) : null),
+        );
+      },
+      fontStyle(values) {
+        return transaction(async () => {
+          const o = canvas.getActiveObject();
+          if (!o || o.locked || !("fontFamily" in o)) return;
+          await ensureFont(
+            o.fontFamily,
+            values.fontWeight ?? o.fontWeight,
+            values.fontStyle ?? o.fontStyle,
+            o.text,
+          );
+          abort.signal.throwIfAborted();
+          edit("Change type style", (o) => o.set(values));
+        });
+      },
+      setFont(family) {
+        return transaction(async () => {
+          const active = canvas.getActiveObject();
+          if (!active || active.locked || !("fontFamily" in active)) return;
+          await ensureFont(
+            family,
+            active.fontWeight,
+            active.fontStyle,
+            active.text,
+          );
+          abort.signal.throwIfAborted();
+          active.set("fontFamily", family);
+          active.initDimensions();
+          active.setCoords();
+          commit("Change font");
+        });
+      },
+      addFont(file) {
+        return transaction(async () => {
+          const font = await readFont(file);
+          await installFaces([font]);
+          abort.signal.throwIfAborted();
+          customFonts = [...customFonts, font];
+          update({ customFonts });
+          edit("Import font", (o) => o.set("fontFamily", font.family));
+        });
+      },
+      imageFilter(key, value, preview = false) {
+        edit("Adjust " + key, (o) => setFilter(o, key, value), preview);
+      },
+      crop(ratio) {
+        edit("Crop image", (o) => {
+          const original = o.getOriginalSize(),
+            w = ratio
+              ? Math.min(original.width, original.height * ratio)
+              : original.width;
+          const h = ratio ? w / ratio : original.height;
+          o.set({
+            width: w,
+            height: h,
+            cropX: (original.width - w) / 2,
+            cropY: (original.height - h) / 2,
+          });
+        });
+      },
+      finalize: (label) => commit(label),
+      order(direction) {
+        const objects = editableObjects();
+        if (!objects.length) return;
+        orderLayers(canvas, objects, direction);
+        commit("Reorder layers");
+      },
+      lock() {
+        const objects = canvas.getActiveObjects(),
+          locked = !objects.every((o) => o.locked);
+        finishText();
+        objects.forEach((o) => {
+          o.set("locked", locked);
+          protect(o, locked);
+        });
+        selectChanged();
+        commit(locked ? "Lock selection" : "Unlock selection");
+      },
+
       fit,
       zoomBy: (ratio) => zoomTo(zoom * ratio),
       zoomTo,
@@ -405,6 +673,7 @@ export default function CanvasEditor({ api, notify }) {
         commit("Rename design");
       },
       color: (color) => {
+        canvas.backgroundImage = undefined;
         canvas.backgroundColor = color;
         commit("Change paper color");
       },
@@ -447,17 +716,20 @@ export default function CanvasEditor({ api, notify }) {
           );
         }
       }
-      if (!saved) canvas.add(...(await createSample(abort.signal)));
+      if (!saved) {
+        const { createSample } = await import("../editor/sample");
+        canvas.add(...(await createSample(abort.signal)));
+      }
       abort.signal.throwIfAborted();
       initialized = true;
       fit();
-      api.current = controller;
+      update({ canvas, commands: controller });
       commit(saved ? "Open local project" : "Create document", true);
     }
     start().catch(error);
     return () => {
       initialized = false;
-      api.current = null;
+      update({ canvas: null, commands: null });
       abort.abort();
       observer.disconnect();
       viewport.removeEventListener("pointerdown", onDown, true);
@@ -469,7 +741,7 @@ export default function CanvasEditor({ api, notify }) {
       window.removeEventListener("blur", releaseSpace);
       void canvas.dispose();
     };
-  }, [api, notify]);
+  }, [notify]);
 
   return (
     <div
@@ -479,6 +751,23 @@ export default function CanvasEditor({ api, notify }) {
         (tool === "hand" ? "hand-tool" : "")
       }
       ref={host}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes("Files")) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+        }
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        const { canvas, execute } = state();
+        if (!canvas) return;
+        const pt = canvas.getScenePoint(e.nativeEvent);
+        if (pt.x < 0 || pt.y < 0 || pt.x > size.width || pt.y > size.height) {
+          pt.x = size.width / 2;
+          pt.y = size.height / 2;
+        }
+        execute("upload", Array.from(e.dataTransfer.files), pt);
+      }}
       aria-label="Design canvas"
     >
       <div
@@ -498,8 +787,6 @@ export default function CanvasEditor({ api, notify }) {
           ref={surface}
           aria-label="Editable poster. Select a layer or double-click text to edit."
         />
-        <i className="guide vertical" ref={guideX} />
-        <i className="guide horizontal" ref={guideY} />
       </div>
       {(loading || busy) && (
         <div className="canvas-busy" role="status">

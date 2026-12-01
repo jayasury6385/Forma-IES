@@ -1,34 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ChevronDown,
-  CloudCheck,
   Download,
-  Eye,
-  FileDown,
-  FolderOpen,
   Frame,
   Hand,
   Layers3,
   Maximize,
-  Minus,
   MousePointer2,
-  Pencil,
-  Plus,
-  Redo2,
-  Scaling,
   SlidersHorizontal,
-  Undo2,
   X,
 } from "lucide-react";
 import CanvasEditor from "./components/CanvasEditor";
-import { DocumentSettings, Navigator } from "./components/DocumentPanels";
+import TopToolbar from "./components/TopToolbar";
+import LeftSidebar from "./components/LeftSidebar";
+import PropertiesPanel from "./components/PropertiesPanel";
 import { IconButton, Modal } from "./components/Controls";
-import {
-  download,
-  PRESETS,
-  validateProject,
-  validSize,
-} from "./editor/project";
+import { download, PRESETS, validSize } from "./editor/project";
 import { useEditorStore } from "./store/useEditorStore";
 
 const shortcuts = [
@@ -44,38 +30,20 @@ const shortcuts = [
   ["Zoom at pointer", "Ctrl / ⌘ + scroll"],
   ["Bypass snapping", "Alt + drag"],
 ];
-function Brand() {
-  return (
-    <div className="brand" aria-label="Forma">
-      <span className="brand-mark" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-      </span>
-      Forma
-    </div>
-  );
-}
 export default function App() {
-  const api = useRef(null),
-    fileInput = useRef(null),
-    menuRoot = useRef(null),
-    titleInput = useRef(null);
   const {
     title,
     size,
-    zoom,
     tool,
     update,
-    entries,
     cursor,
     busy,
-    storageStatus,
     selection,
+    commands,
+    execute: run,
+    thumbnail,
   } = useEditorStore();
-  const [draft, setDraft] = useState(title),
-    [dialog, setDialog] = useState(""),
-    [menu, setMenu] = useState(false);
+  const [dialog, setDialog] = useState("");
   const [dims, setDims] = useState(size),
     [format, setFormat] = useState("png"),
     [scale, setScale] = useState(1);
@@ -94,7 +62,6 @@ export default function App() {
     }
   });
   const ready = cursor >= 0 && !busy;
-  useEffect(() => setDraft(title), [title]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     try {
@@ -107,25 +74,14 @@ export default function App() {
     timer.current = setTimeout(() => setToast(""), 4800);
   }, []);
   useEffect(() => () => clearTimeout(timer.current), []);
-  function run(method, ...args) {
-    if (!api.current || useEditorStore.getState().busy) return;
-    try {
-      const result = api.current[method](...args);
-      if (result?.catch) result.catch((e) => notify(e.message));
-      return result;
-    } catch (e) {
-      notify(e.message);
-    }
-  }
   function modal(name) {
-    setMenu(false);
     setPanel("");
     setDims(size);
     setDialog(name);
     if (name === "preview") {
       const id = ++previewRequest.current;
       setPreview("");
-      api.current
+      commands
         .bitmap()
         .then((url) => {
           if (id === previewRequest.current) setPreview(url);
@@ -141,12 +97,8 @@ export default function App() {
     setDialog("");
   };
   useEffect(() => {
-    function outside(e) {
-      if (!menuRoot.current?.contains(e.target)) setMenu(false);
-    }
     function escape(e) {
       if (e.key === "Escape") {
-        setMenu(false);
         setPanel("");
       }
       if (
@@ -156,45 +108,17 @@ export default function App() {
       )
         setDialog("shortcuts");
     }
-    document.addEventListener("pointerdown", outside);
     window.addEventListener("keydown", escape);
     return () => {
-      document.removeEventListener("pointerdown", outside);
       window.removeEventListener("keydown", escape);
     };
   }, []);
-  function save() {
-    const doc = api.current.document();
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" }),
-    );
-    download(url, doc.title + ".forma.json");
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setMenu(false);
-  }
-  async function openFile(e) {
-    const file = e.target.files[0];
-    e.target.value = "";
-    if (!file) return;
-    try {
-      if (file.size > 16 * 1024 * 1024)
-        throw new Error("Choose a project smaller than 16 MB.");
-      await api.current.load(validateProject(JSON.parse(await file.text())));
-      notify("Project opened");
-    } catch (err) {
-      notify(
-        err instanceof SyntaxError
-          ? "This file is not valid JSON."
-          : err.message,
-      );
-    }
-  }
   async function exportImage() {
     if (exportLock.current) return;
     exportLock.current = true;
     setRendering(true);
     try {
-      const url = await api.current.bitmap(format, scale);
+      const url = await commands.bitmap(format, scale);
       download(url, title + "." + (format === "jpeg" ? "jpg" : format));
       close();
       notify("Design exported");
@@ -205,126 +129,9 @@ export default function App() {
       setRendering(false);
     }
   }
-  const changeTitle = () => {
-    if (draft.trim() !== title) run("rename", draft);
-    setDraft(draft.trim() || "Untitled design");
-  };
   return (
     <div className="app">
-      <header className="topbar">
-        <Brand />
-        <i className="separator brand-rule" />
-        <div className="project-name">
-          <input
-            aria-label="Project title"
-            ref={titleInput}
-            maxLength={120}
-            value={draft}
-            disabled={!ready}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={changeTitle}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") e.target.blur();
-            }}
-            style={{
-              width: Math.max(6, Math.min(18, draft.length + 0.5)) + "ch",
-            }}
-          />
-          <div className="file-menu" ref={menuRoot}>
-            <IconButton
-              label="Project menu"
-              icon={ChevronDown}
-              onClick={() => setMenu(!menu)}
-              disabled={!ready}
-              aria-expanded={menu}
-            />
-            {menu && (
-              <div className="menu">
-                <button
-                  onClick={() => {
-                    setMenu(false);
-                    titleInput.current.focus();
-                    titleInput.current.select();
-                  }}
-                >
-                  <Pencil />
-                  Rename design
-                </button>
-                <button onClick={save}>
-                  <FileDown />
-                  Save project JSON
-                </button>
-                <button
-                  onClick={() => {
-                    setMenu(false);
-                    fileInput.current.click();
-                  }}
-                >
-                  <FolderOpen />
-                  Open project JSON
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-        <span className="save-state">
-          <CloudCheck size={15} />
-          {storageStatus}
-        </span>
-        <div className="toolbar-actions">
-          <div className="history-tools">
-            <IconButton
-              label="Undo"
-              icon={Undo2}
-              disabled={!ready || cursor === 0}
-              onClick={() => run("travel", "undo")}
-            />
-            <IconButton
-              label="Redo"
-              icon={Redo2}
-              disabled={!ready || cursor === entries.length - 1}
-              onClick={() => run("travel", "redo")}
-            />
-          </div>
-          <i className="separator action-rule" />
-          <button
-            className="action resize"
-            disabled={!ready}
-            onClick={() => modal("resize")}
-            aria-label="Resize canvas"
-          >
-            <Scaling size={16} />
-            <span>Resize</span>
-          </button>
-          <button
-            className="action outlined"
-            disabled={!ready}
-            onClick={() => modal("preview")}
-            aria-label="Preview design"
-          >
-            <Eye size={16} />
-            <span>Preview</span>
-          </button>
-          <button
-            className="primary export"
-            disabled={!ready}
-            onClick={() => modal("export")}
-            aria-label="Export design"
-          >
-            <Download size={16} />
-            <span>Export</span>
-          </button>
-        </div>
-        <input
-          className="sr-only"
-          tabIndex={-1}
-          type="file"
-          accept=".json,application/json"
-          ref={fileInput}
-          onChange={openFile}
-          aria-label="Load project file"
-        />
-      </header>
+      <TopToolbar modal={modal} notify={notify} />
       <main className="workspace">
         {panel && (
           <button
@@ -333,8 +140,7 @@ export default function App() {
             onClick={() => setPanel("")}
           />
         )}
-        <Navigator
-          run={run}
+        <LeftSidebar
           modal={modal}
           mobile={panel === "document"}
           close={() => setPanel("")}
@@ -342,17 +148,17 @@ export default function App() {
         <div className="studio">
           <div className="mobile-panels">
             <IconButton
-              label="Open document panel"
+              label="Open asset library"
               icon={Layers3}
               onClick={() => setPanel("document")}
             />
             <IconButton
-              label="Open canvas settings"
+              label="Open properties"
               icon={SlidersHorizontal}
               onClick={() => setPanel("settings")}
             />
           </div>
-          <CanvasEditor api={api} notify={notify} />
+          <CanvasEditor notify={notify} />
           <div className="view-tools" aria-label="Canvas tools" inert={!ready}>
             <IconButton
               label="Select tool (V)"
@@ -370,32 +176,13 @@ export default function App() {
             />
             <i className="separator" />
             <IconButton
-              label="Zoom out"
-              icon={Minus}
-              onClick={() => run("zoomBy", 0.8)}
-            />
-            <button
-              className="zoom-value"
-              title="Reset zoom to 100%"
-              onClick={() => run("zoomTo", 1)}
-            >
-              {Math.round(zoom * 100)}%
-            </button>
-            <IconButton
-              label="Zoom in"
-              icon={Plus}
-              onClick={() => run("zoomBy", 1.25)}
-            />
-            <i className="separator" />
-            <IconButton
               label="Fit artboard to screen"
               icon={Maximize}
               onClick={() => run("fit")}
             />
           </div>
         </div>
-        <DocumentSettings
-          run={run}
+        <PropertiesPanel
           modal={modal}
           mobile={panel === "settings"}
           close={() => setPanel("")}
@@ -492,7 +279,7 @@ export default function App() {
       {dialog === "export" && (
         <Modal title="Export design" close={close}>
           <div className="export-summary">
-            <img src={useEditorStore.getState().thumbnail} alt="" />
+            <img src={thumbnail} alt="" />
             <div>
               <strong>{title}</strong>
               <small>
