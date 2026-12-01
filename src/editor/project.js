@@ -35,6 +35,18 @@ function validBackground(fill) {
     fill.colorStops.every((s) => hex(s.color) && s.offset >= 0 && s.offset <= 1)
   );
 }
+// Fabric assigns fresh rendering IDs to gradients when hydrating JSON. Layer
+// IDs are document identity, while these paint IDs are local to the renderer.
+export function serializeScene(canvas) {
+  const scene = canvas.toObject(FIELDS);
+  const paints = [
+    scene.background,
+    ...scene.objects.flatMap((layer) => [layer.fill, layer.stroke]),
+  ];
+  for (const paint of paints) if (paint?.colorStops) delete paint.id;
+  return scene;
+}
+
 export function validateProject(value) {
   if (
     !value ||

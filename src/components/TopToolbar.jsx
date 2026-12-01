@@ -156,6 +156,16 @@ export default function TopToolbar({ modal, notify }) {
                 <Minus />
                 Zoom out
               </button>
+              {import.meta.env.VITE_SOURCE_ARCHIVE_URL && (
+                <a
+                  className="source-download"
+                  href={import.meta.env.VITE_SOURCE_ARCHIVE_URL}
+                  download
+                >
+                  <FileDown size={16} />
+                  Download editor source
+                </a>
+              )}
               <button onClick={save}>
                 <FileDown />
                 Save project JSON

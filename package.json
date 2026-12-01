@@ -13,8 +13,10 @@
     "test": "node --test"
   },
   "dependencies": {
+    "@imgly/background-removal": "1.7.0",
     "fabric": "7.4.0",
     "lucide-react": "1.84.0",
+    "onnxruntime-web": "1.21.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zustand": "5.1.0"

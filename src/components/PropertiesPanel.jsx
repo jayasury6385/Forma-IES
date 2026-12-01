@@ -20,8 +20,11 @@ import {
   X,
   Settings2,
   Plus,
+  ScanLine,
+  LoaderCircle,
 } from "lucide-react";
 import { useEditorStore } from "../store/useEditorStore";
+import { pickerHex } from "../editor/textAppearance";
 import { GOOGLE_FONTS } from "../editor/fonts";
 import { filterValue } from "../editor/inspector";
 import { DocumentSettings } from "./DocumentPanels";
@@ -68,7 +71,7 @@ function ColorField({ label, value, onChange }) {
       <span>{label}</span>
       <input
         type="color"
-        value={/^#[0-9a-f]{6}$/i.test(value) ? value : "#000000"}
+        value={pickerHex(value)}
         onChange={(e) => onChange(e.target.value)}
       />
     </label>
@@ -82,6 +85,7 @@ function Slider({
   preview,
   finish,
   suffix = "",
+  step = 1,
 }) {
   const [draft, setDraft] = useState(value);
   const pending = useRef(false);
@@ -105,6 +109,7 @@ function Slider({
       </span>
       <input
         type="range"
+        step={step}
         aria-label={label}
         min={min}
         max={max}
@@ -124,9 +129,217 @@ function Slider({
     </label>
   );
 }
+const swatches = [
+  "#171719",
+  "#ffffff",
+  "#ee503b",
+  "#f5a524",
+  "#e7d84c",
+  "#278965",
+  "#3576df",
+  "#8154ce",
+];
+
+function HexField({ value, onChange }) {
+  const [draft, setDraft] = useState(value);
+  const [invalid, setInvalid] = useState(false);
+  useEffect(() => {
+    setDraft(value);
+    setInvalid(false);
+  }, [value]);
+  function normalized(raw) {
+    const digits = raw.trim().replace(/^#/, "");
+    if (!/^(?:[a-f0-9]{3}|[a-f0-9]{6})$/i.test(digits)) return null;
+    return (
+      "#" +
+      (digits.length === 3
+        ? [...digits].map((c) => c + c).join("")
+        : digits
+      ).toLowerCase()
+    );
+  }
+  function finish() {
+    const next = normalized(draft);
+    setInvalid(!next);
+    if (next) {
+      setDraft(next);
+      if (next !== value) onChange(next);
+    }
+  }
+  return (
+    <label className="number-field">
+      <span>Hex color</span>
+      <input
+        type="text"
+        value={draft}
+        maxLength={7}
+        spellCheck={false}
+        aria-invalid={invalid}
+        onChange={(e) => {
+          const raw = e.target.value;
+          setDraft(raw);
+          setInvalid(false);
+          const next = normalized(raw);
+          if (next && raw.replace(/^#/, "").length === 6 && next !== value)
+            onChange(next);
+        }}
+        onBlur={finish}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Escape") {
+            setDraft(value);
+            setInvalid(false);
+          }
+        }}
+      />
+      {invalid && <small>Enter a 3- or 6-digit hex color.</small>}
+    </label>
+  );
+}
+
+function TextPaint({ object, execute }) {
+  // Fabric draws character styles ahead of the object's default paint.
+  const style = object.text?.length
+    ? object.getStyleAtPosition(0, true)
+    : object;
+  const fill = style.fill ?? object.fill;
+  const gradient = fill?.type === "linear",
+    stops = gradient ? fill.colorStops : [];
+  const color = pickerHex(gradient ? stops[0]?.color : fill, "#242427");
+  const last = pickerHex(stops.at(-1)?.color, "#8154ce");
+  const highlight =
+    style.textBackgroundColor ?? object.textBackgroundColor ?? "";
+  const hasHighlight = !!highlight && highlight !== "transparent";
+  const apply = (values, preview = false) =>
+    execute("textStyle", values, preview);
+  return (
+    <>
+      <section>
+        <h3>Text fill</h3>
+        <div className="paint-modes">
+          <button
+            aria-pressed={!gradient}
+            onClick={() => apply({ fill: color })}
+          >
+            Solid
+          </button>
+          <button
+            aria-pressed={gradient}
+            onClick={() => execute("textGradient", color, last)}
+          >
+            Gradient
+          </button>
+        </div>
+        {gradient ? (
+          <div className="gradient-controls">
+            <div
+              className="gradient-sample"
+              style={{
+                background: "linear-gradient(90deg," + color + "," + last + ")",
+              }}
+            />
+            <div className="two-cols">
+              <ColorField
+                label="Gradient start"
+                value={color}
+                onChange={(v) => execute("textGradient", v, last)}
+              />
+              <ColorField
+                label="Gradient end"
+                value={last}
+                onChange={(v) => execute("textGradient", color, v)}
+              />
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="two-cols">
+              <ColorField
+                label="Text fill color"
+                value={color}
+                onChange={(fill) => apply({ fill })}
+              />
+              <HexField value={color} onChange={(fill) => apply({ fill })} />
+            </div>
+            <div className="text-swatches" aria-label="Preset text colors">
+              {swatches.map((fill) => (
+                <button
+                  key={fill}
+                  type="button"
+                  title={fill}
+                  aria-label={"Set text color " + fill}
+                  aria-pressed={color === fill}
+                  style={{ background: fill }}
+                  onClick={() => apply({ fill })}
+                />
+              ))}
+            </div>
+          </>
+        )}
+      </section>
+      <section>
+        <Toggle
+          label="Text highlight"
+          checked={hasHighlight}
+          onChange={() =>
+            apply({ textBackgroundColor: hasHighlight ? "" : "#fff1a8" })
+          }
+        />
+        {hasHighlight && (
+          <div className="two-cols">
+            <ColorField
+              label="Highlight color"
+              value={highlight}
+              onChange={(textBackgroundColor) => apply({ textBackgroundColor })}
+            />
+            <button
+              className="clear-highlight"
+              onClick={() => apply({ textBackgroundColor: "" })}
+            >
+              Clear highlight
+            </button>
+          </div>
+        )}
+      </section>
+      <section>
+        <h3>Outline</h3>
+        <ColorField
+          label="Outline color"
+          value={style.stroke || object.stroke || "#242427"}
+          onChange={(stroke) =>
+            apply({
+              stroke,
+              strokeWidth: (style.strokeWidth ?? object.strokeWidth) || 1,
+            })
+          }
+        />
+        <Slider
+          label="Outline width"
+          max={10}
+          step={0.1}
+          value={
+            style.stroke ? (style.strokeWidth ?? object.strokeWidth ?? 0) : 0
+          }
+          suffix=" px"
+          preview={(strokeWidth) =>
+            apply(
+              {
+                stroke: style.stroke || object.stroke || "#242427",
+                strokeWidth,
+              },
+              true,
+            )
+          }
+          finish={() => execute("finalize", "Change text outline")}
+        />
+      </section>
+    </>
+  );
+}
 function TextSettings({ object, execute, fonts }) {
   const file = useRef(null),
-    family = object.fontFamily;
+    style = object.text?.length ? object.getStyleAtPosition(0, true) : object,
+    family = style.fontFamily ?? object.fontFamily;
   const families = [
     ...new Set([
       "Arial",
@@ -137,16 +350,20 @@ function TextSettings({ object, execute, fonts }) {
       family,
     ]),
   ];
-  const apply = (v) => execute("properties", v);
+  const apply = (v) => execute("textStyle", v);
   const shadow = object.shadow;
-  const changeShadow = (patch) =>
-    execute("shadow", {
-      color: shadow?.color || "#242127",
-      blur: shadow?.blur ?? 7,
-      offsetX: shadow?.offsetX ?? 4,
-      offsetY: shadow?.offsetY ?? 6,
-      ...patch,
-    });
+  const changeShadow = (patch, preview = false) =>
+    execute(
+      "shadow",
+      {
+        color: shadow?.color || "#242127",
+        blur: shadow?.blur ?? 7,
+        offsetX: shadow?.offsetX ?? 4,
+        offsetY: shadow?.offsetY ?? 6,
+        ...patch,
+      },
+      preview,
+    );
   return (
     <>
       <section>
@@ -182,26 +399,21 @@ function TextSettings({ object, execute, fonts }) {
         <div className="two-cols">
           <NumberField
             label="Font size"
-            value={object.fontSize}
+            value={style.fontSize ?? object.fontSize}
             min={1}
             max={2000}
             onChange={(fontSize) => apply({ fontSize })}
-          />
-          <ColorField
-            label="Color"
-            value={object.fill}
-            onChange={(fill) => apply({ fill })}
           />
         </div>
         <div className="format-tools">
           <IconButton
             label="Bold"
             icon={Bold}
-            active={object.fontWeight === "bold" || +object.fontWeight >= 600}
+            active={style.fontWeight === "bold" || +style.fontWeight >= 600}
             onClick={() =>
               execute("fontStyle", {
                 fontWeight:
-                  object.fontWeight === "bold" || +object.fontWeight >= 600
+                  style.fontWeight === "bold" || +style.fontWeight >= 600
                     ? 400
                     : 700,
               })
@@ -210,18 +422,18 @@ function TextSettings({ object, execute, fonts }) {
           <IconButton
             label="Italic"
             icon={Italic}
-            active={object.fontStyle === "italic"}
+            active={style.fontStyle === "italic"}
             onClick={() =>
               execute("fontStyle", {
-                fontStyle: object.fontStyle === "italic" ? "normal" : "italic",
+                fontStyle: style.fontStyle === "italic" ? "normal" : "italic",
               })
             }
           />
           <IconButton
             label="Underline"
             icon={Underline}
-            active={object.underline}
-            onClick={() => apply({ underline: !object.underline })}
+            active={style.underline}
+            onClick={() => apply({ underline: !style.underline })}
           />
         </div>
         <div className="format-tools">
@@ -259,6 +471,7 @@ function TextSettings({ object, execute, fonts }) {
           />
         </div>
       </section>
+      <TextPaint object={object} execute={execute} />
       <section>
         <Toggle
           label="Text shadow"
@@ -266,30 +479,72 @@ function TextSettings({ object, execute, fonts }) {
           onChange={() => (shadow ? execute("shadow", null) : changeShadow({}))}
         />
         {shadow && (
-          <div className="two-cols">
+          <div>
             <ColorField
               label="Shadow color"
               value={shadow.color}
               onChange={(color) => changeShadow({ color })}
             />
-            <NumberField
-              label="Blur"
-              value={shadow.blur}
-              min={0}
-              max={200}
-              onChange={(blur) => changeShadow({ blur })}
-            />
-            {["X", "Y"].map((axis) => (
-              <NumberField
-                key={axis}
-                label={"Offset " + axis}
-                value={shadow["offset" + axis]}
-                onChange={(n) => changeShadow({ ["offset" + axis]: n })}
+            {[
+              ["Blur", "blur", 0, 200],
+              ["Offset X", "offsetX", -200, 200],
+              ["Offset Y", "offsetY", -200, 200],
+            ].map(([label, key, min, max]) => (
+              <Slider
+                key={key}
+                label={label}
+                min={min}
+                max={max}
+                value={shadow[key]}
+                suffix=" px"
+                preview={(n) => changeShadow({ [key]: n }, true)}
+                finish={() => execute("finalize", "Change text shadow")}
               />
             ))}
           </div>
         )}
       </section>
+    </>
+  );
+}
+function BackgroundRemoval({ execute, locked, busy }) {
+  const progress = useEditorStore((s) => s.removalProgress);
+  return (
+    <>
+      <button
+        className="primary remove-background"
+        disabled={locked || busy}
+        title="Processes on this device. First use downloads about 56 MB."
+        aria-busy={!!progress}
+        onClick={() => execute("removeBackground")}
+      >
+        {progress ? (
+          <LoaderCircle size={16} className="spin" />
+        ) : (
+          <ScanLine size={16} />
+        )}
+        {progress ? "Removing background…" : "Remove Background"}
+      </button>
+      {progress && (
+        <div className="cutout-progress" role="status">
+          <span>
+            {progress.stage}
+            {progress.percent !== null ? " · " + progress.percent + "%" : ""}
+          </span>
+          <progress
+            aria-label={progress.stage}
+            max={100}
+            value={progress.percent ?? undefined}
+          />
+          <button
+            type="button"
+            className="cancel-removal"
+            onClick={() => execute("cancelRemoval")}
+          >
+            Cancel removal
+          </button>
+        </div>
+      )}
     </>
   );
 }
@@ -343,7 +598,8 @@ function ImageSettings({ object, execute }) {
   );
 }
 export default function PropertiesPanel(props) {
-  const { canvas, execute, customFonts, busy, selection } = useEditorStore();
+  const { canvas, execute, customFonts, busy, selection, removalProgress } =
+    useEditorStore();
   const objects = canvas?.getActiveObjects() || [],
     obj = objects[0],
     single = objects.length === 1;
@@ -360,7 +616,7 @@ export default function PropertiesPanel(props) {
       className={
         "panel settings inspector " + (props.mobile ? "mobile-open" : "")
       }
-      inert={busy}
+      inert={busy && !removalProgress}
     >
       <div className="panel-heading">
         <h2>Properties</h2>
@@ -385,6 +641,9 @@ export default function PropertiesPanel(props) {
             onClick={() => execute("lock")}
           />
         </div>
+        {image && (
+          <BackgroundRemoval execute={execute} locked={locked} busy={busy} />
+        )}
         <div className="format-tools">
           {[
             ["Bring forward", ChevronUp, "forward"],
@@ -414,7 +673,7 @@ export default function PropertiesPanel(props) {
           />
         </div>
       </section>
-      <fieldset disabled={locked}>
+      <fieldset disabled={locked || busy}>
         <section>
           <h3>Transform</h3>
           {single && (

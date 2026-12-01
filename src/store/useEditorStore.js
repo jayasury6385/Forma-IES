@@ -10,7 +10,7 @@ export const useEditorStore = create((set, get) => ({
   customFonts: [],
   execute(name, ...args) {
     const { canvas, commands, busy } = get();
-    if (!canvas || !commands || busy) return;
+    if (!canvas || !commands || (busy && name !== "cancelRemoval")) return;
     try {
       const result = commands[name](...args);
       if (result?.catch) result.catch((error) => commands.report(error));
@@ -22,6 +22,7 @@ export const useEditorStore = create((set, get) => ({
   entries: [],
   cursor: -1,
   busy: false,
+  removalProgress: null,
   selection: [],
   layers: [],
   zoom: 1,

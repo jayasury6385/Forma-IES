@@ -12,6 +12,7 @@ import {
   FIELDS,
   LOCAL_KEY,
   validateProject,
+  serializeScene,
   validSize,
 } from "../editor/project";
 import { snapObject } from "../editor/snap";
@@ -27,6 +28,9 @@ import {
 import { ensureFont, loadSceneFonts } from "../editor/fonts";
 import { installFaces, readFont } from "../editor/customFonts";
 import { protect, setFilter, orderLayers } from "../editor/inspector";
+
+import { applyTextStyle, textGradient } from "../editor/textAppearance";
+import { replaceBackground } from "../utils/bgRemover";
 
 const state = useEditorStore.getState;
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
@@ -61,6 +65,7 @@ export default function CanvasEditor({ notify }) {
       zoom = 1,
       panX = 0,
       panY = 0;
+    let removalJob = null;
     let magnetic = {};
     let customFonts = [];
     let autoFit = true,
@@ -80,7 +85,7 @@ export default function CanvasEditor({ notify }) {
       title: state().title,
       width,
       height,
-      scene: canvas.toObject(FIELDS),
+      scene: serializeScene(canvas),
       fonts: customFonts,
     });
     function saveLocal(doc) {
@@ -338,6 +343,7 @@ export default function CanvasEditor({ notify }) {
     canvas.on("mouse:up", clearGuides);
     canvas.on("selection:created", selectChanged);
     canvas.on("selection:updated", selectChanged);
+    canvas.on("text:changed", selectChanged);
     canvas.on("selection:cleared", selectChanged);
     canvas.on("object:modified", ({ target }) =>
       commit("Edit " + (target.name || "selection")),
@@ -562,6 +568,49 @@ export default function CanvasEditor({ notify }) {
           fit();
           commit("Apply " + doc.title);
         }),
+      cancelRemoval() {
+        removalJob?.abort();
+      },
+      removeBackground() {
+        const image = canvas.getActiveObject();
+        if (!image || image.type !== "image" || image.locked) return;
+        return transaction(async () => {
+          const job = new AbortController();
+          removalJob = job;
+          const onProgress = (progress) => {
+            if (!abort.signal.aborted) update({ removalProgress: progress });
+          };
+          onProgress({ stage: "Starting image engine", percent: null });
+          try {
+            await replaceBackground(canvas, image, {
+              signal: job.signal,
+              onProgress,
+              fields: FIELDS,
+            });
+            commit("Remove background");
+          } catch (e) {
+            if (!job.signal.aborted)
+              throw new Error("Background removal failed. " + e.message);
+          } finally {
+            removalJob = null;
+            if (!abort.signal.aborted) update({ removalProgress: null });
+          }
+        });
+      },
+      textStyle(values, preview = false) {
+        edit(
+          "Style text",
+          (o) => {
+            if (typeof o.removeStyle === "function") applyTextStyle(o, values);
+          },
+          preview,
+        );
+      },
+      textGradient(first, last) {
+        edit("Change text gradient", (o) =>
+          applyTextStyle(o, { fill: textGradient(first, last) }),
+        );
+      },
       properties(values, preview = false) {
         edit("Change properties", (o) => o.set(values), preview);
       },
@@ -571,9 +620,11 @@ export default function CanvasEditor({ notify }) {
           if (base) o.set(key === "width" ? "scaleX" : "scaleY", value / base);
         });
       },
-      shadow(values) {
-        edit("Change text shadow", (o) =>
-          o.set("shadow", values ? new Shadow(values) : null),
+      shadow(values, preview = false) {
+        edit(
+          "Change text shadow",
+          (o) => o.set("shadow", values ? new Shadow(values) : null),
+          preview,
         );
       },
       fontStyle(values) {
@@ -587,7 +638,7 @@ export default function CanvasEditor({ notify }) {
             o.text,
           );
           abort.signal.throwIfAborted();
-          edit("Change type style", (o) => o.set(values));
+          edit("Change type style", (o) => applyTextStyle(o, values));
         });
       },
       setFont(family) {
@@ -601,9 +652,7 @@ export default function CanvasEditor({ notify }) {
             active.text,
           );
           abort.signal.throwIfAborted();
-          active.set("fontFamily", family);
-          active.initDimensions();
-          active.setCoords();
+          applyTextStyle(active, { fontFamily: family });
           commit("Change font");
         });
       },
@@ -614,7 +663,9 @@ export default function CanvasEditor({ notify }) {
           abort.signal.throwIfAborted();
           customFonts = [...customFonts, font];
           update({ customFonts });
-          edit("Import font", (o) => o.set("fontFamily", font.family));
+          edit("Import font", (o) =>
+            applyTextStyle(o, { fontFamily: font.family }),
+          );
         });
       },
       imageFilter(key, value, preview = false) {
@@ -729,8 +780,14 @@ export default function CanvasEditor({ notify }) {
     start().catch(error);
     return () => {
       initialized = false;
-      update({ canvas: null, commands: null });
+      update({
+        canvas: null,
+        commands: null,
+        removalProgress: null,
+        busy: false,
+      });
       abort.abort();
+      removalJob?.abort();
       observer.disconnect();
       viewport.removeEventListener("pointerdown", onDown, true);
       viewport.removeEventListener("pointermove", onMove);

@@ -75,6 +75,20 @@ test("mounted workspace shares one canvas across assets, inspector, project hist
     await click("Bold");
     await click("Underline");
     assert.equal(canvas.getActiveObject().underline, true);
+    const heading = canvas.getActiveObject();
+    heading.setSelectionStyles({ fill: "#ff0000", fontStyle: "italic" }, 0, 2);
+    await click("Set text color #3576df");
+    assert.equal(heading.getStyleAtPosition(0, true).fill, "#3576df");
+    assert.equal(heading.getStyleAtPosition(0, true).fontStyle, "italic");
+    assert.equal(mount.querySelector("input[aria-invalid]").value, "#3576df");
+    await click("Gradient");
+    assert.equal(heading.fill.type, "linear");
+    await click("Text highlight");
+    assert.ok(heading.textBackgroundColor);
+    await click("Clear highlight");
+    assert.equal(heading.textBackgroundColor, "");
+    await click("Solid");
+    assert.equal(heading.fill, "#3576df");
     await click("Lock selection");
     const count = canvas.size();
     await run("removeSelected");
@@ -156,6 +170,88 @@ test("mounted workspace shares one canvas across assets, inspector, project hist
     await run("imageFilter", "brightness", 0.2);
     await run("imageFilter", "contrast", 0.3);
     await run("imageFilter", "saturation", -0.5);
+    await run("properties", {
+      left: 103.4,
+      top: 89.1,
+      scaleX: 1.25,
+      scaleY: 0.6,
+      angle: 27,
+      opacity: 0.8,
+    });
+    await run("crop", 1);
+    const before = commands.document();
+    const original = canvas.getActiveObject(),
+      index = canvas.getObjects().indexOf(original),
+      historyStart = store.getState().cursor;
+    let worker;
+    const priorWorker = globalThis.Worker;
+    globalThis.Worker = class {
+      constructor() {
+        worker = this;
+      }
+      postMessage(source) {
+        assert.equal(source, original.getSrc());
+        this.onmessage({
+          data: {
+            type: "progress",
+            key: "compute:inference",
+            current: 1,
+            total: 4,
+          },
+        });
+      }
+      terminate() {
+        this.terminated = true;
+      }
+    };
+    try {
+      await click("Remove Background");
+      assert.equal(store.getState().busy, true);
+      assert.ok(mount.textContent.includes("Separating subject"));
+      await act(async () => {
+        worker.onmessage({
+          data: { type: "error", message: "Model download interrupted" },
+        });
+        await settle();
+      });
+      assert.equal(canvas.getActiveObject(), original);
+      assert.equal(store.getState().cursor, historyStart);
+      assert.ok(worker.terminated);
+      await click("Remove Background");
+      await click("Cancel removal");
+      assert.ok(worker.terminated);
+      assert.equal(store.getState().cursor, historyStart);
+      assert.equal(canvas.getActiveObject(), original);
+      await click("Remove Background");
+      imageCanvas.getContext("2d").fillRect(5, 5, 10, 10);
+      const cutout = new window.Blob(
+        [
+          Buffer.from(
+            imageCanvas.toDataURL("image/png").split(",")[1],
+            "base64",
+          ),
+        ],
+        { type: "image/png" },
+      );
+      await act(async () => {
+        worker.onmessage({ data: { type: "result", png: cutout } });
+        await settle();
+      });
+      assert.equal(store.getState().cursor, historyStart + 1);
+      const after = commands.document();
+      const { src: oldSrc, ...oldProps } = before.scene.objects[index],
+        { src: newSrc, ...newProps } = after.scene.objects[index];
+      assert.notEqual(newSrc, oldSrc);
+      assert.deepEqual(newProps, oldProps);
+      assert.equal(canvas.getActiveObject(), canvas.getObjects()[index]);
+      await run("travel", "undo");
+      assert.deepEqual(commands.document(), before);
+      await run("travel", "redo");
+      assert.deepEqual(commands.document(), after);
+    } finally {
+      if (priorWorker) globalThis.Worker = priorWorker;
+      else delete globalThis.Worker;
+    }
     const imageDoc = commands.document();
     await run("load", imageDoc);
     assert.equal(canvas.getObjects().at(-1).filters.length, 3);

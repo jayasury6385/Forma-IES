@@ -54,3 +54,13 @@ Run `npm test` for core and mounted-workspace integration tests. Run `npm run bu
 | Delete selection   | Delete or Backspace                                          |
 | Zoom at pointer    | Ctrl or Cmd + scroll                                         |
 | Shortcut reference | ?                                                            |
+
+## Background removal and text appearance
+
+Select an unlocked image and choose **Remove Background**. The editor loads IMG.LY 1.7.0 in a dedicated module worker using the CPU WebAssembly backend from ONNX Runtime Web 1.21.0. Its first run downloads the quantized model and runtime (about 56 MB total) from IMG.LY. Subsequent loads can reuse the browser's HTTP cache. The image and resulting transparent PNG are processed locally. The worker requires WebAssembly, module workers, OffscreenCanvas and createImageBitmap.
+
+Successful removal replaces the layer's original image data, keeps the crop, filters, transform and stacking order, and creates one undo entry. A failed attempt leaves the original editable. JSON saves embed the cutout PNG.
+
+Text fill supports solid and two-stop horizontal gradients. Solid fill accepts a color picker, presets and three- or six-digit hex input. The inspector also controls highlight, outline and shadow. Styling applies to the entire selected text layer and preserves inline formatting outside the properties edited. Slider drags preview live and commit on release.
+
+The background-removal dependency is distributed under the GNU AGPL v3. Its license and third-party notices are in `public/licenses/`. The deployed project menu provides the complete editor source under **Download editor source**.
