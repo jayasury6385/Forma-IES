@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { useEditorStore } from "../store/useEditorStore";
 import { pickerHex } from "../editor/textAppearance";
+import { CreativeText, PosterButton, ReplaceImage } from "./CreativeTools";
 import FontPicker from "./FontPicker";
 import { ImageEffectGallery, TextEffectGallery } from "./EffectGallery";
 import { cornerRadius } from "../editor/effects";
@@ -457,6 +458,12 @@ function TextSettings({ object, execute, fonts }) {
         </div>
       </section>
       <TextEffectGallery execute={execute} />
+      <CreativeText
+        object={object}
+        execute={execute}
+        Slider={Slider}
+        ColorField={ColorField}
+      />
       <TextPaint object={object} execute={execute} />
       <section>
         <Toggle
@@ -509,7 +516,7 @@ function BackgroundRemoval({ execute, locked, busy }) {
         ) : (
           <ScanLine size={16} />
         )}
-        {progress ? "Removing background…" : "Remove Background"}
+        {progress ? progress.stage + "…" : "Remove Background"}
       </button>
       {progress && (
         <div className="cutout-progress" role="status">
@@ -527,7 +534,7 @@ function BackgroundRemoval({ execute, locked, busy }) {
             className="cancel-removal"
             onClick={() => execute("cancelRemoval")}
           >
-            Cancel removal
+            Cancel processing
           </button>
         </div>
       )}
@@ -649,7 +656,11 @@ export default function PropertiesPanel(props) {
           />
         </div>
         {image && (
-          <BackgroundRemoval execute={execute} locked={locked} busy={busy} />
+          <>
+            <ReplaceImage execute={execute} disabled={locked || busy} />
+            <PosterButton execute={execute} image={obj} busy={busy} />
+            <BackgroundRemoval execute={execute} locked={locked} busy={busy} />
+          </>
         )}
         <div className="format-tools">
           {[

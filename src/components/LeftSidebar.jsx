@@ -1,3 +1,4 @@
+import { PosterButton } from "./CreativeTools";
 import { premiumPalette } from "../data/presets";
 import { useRef, useState } from "react";
 import {
@@ -328,6 +329,11 @@ export default function LeftSidebar({ mobile, close, modal }) {
             {tab === "Uploads" && (
               <div className="asset-groups">
                 <UploadButton close={close} />
+                <PosterButton
+                  execute={execute}
+                  image={canvas?.getActiveObject()}
+                  busy={busy}
+                />
                 <p className="upload-hint">
                   Or drop images directly onto the canvas.
                 </p>

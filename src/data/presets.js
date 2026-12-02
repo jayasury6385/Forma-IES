@@ -36,6 +36,18 @@ export const premiumPalette = [
   ["Sunset Amber Glow", "#7C2D12", "#B84316", "#EA580C"],
   ["Nordic Teal Mist", "#134E4A", "#176966", "#0D9488"],
   ["Rose Quartz Silk", "#FFF1F2", "#FBDDE3", "#FECDD3"],
+  ["Cyberpunk Neon Dusk", "#090D16", "#311042", "#0F766E"],
+  ["Royal Sapphire", "#0A192F", "#1D4ED8"],
+  ["Volcanic Magma", "#18181B", "#7F1D1D", "#D97706"],
+  ["Frosted Pearl", "#F8FAFC", "#E2E8F0"],
+  ["Forest Canopy", "#052E16", "#15803D"],
+  ["Espresso Bronze", "#1C1917", "#78350F"],
+  ["Aurora Borealis", "#042F2E", "#1E3A8A", "#581C87"],
+  ["Terracotta Clay", "#431407", "#C2410C", "#FDBA74"],
+  ["Titanium Steel", "#27272A", "#52525B", "#A1A1AA"],
+  ["Imperial Plum", "#2E1065", "#86198F"],
+  ["Desert Sand Dune", "#FEF3C7", "#D97706"],
+  ["Pure Pitch OLED", "#000000"],
 ].map(([name, ...colors]) => ({ name, colors }));
 
 function duotone(shadows, lights) {

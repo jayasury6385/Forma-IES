@@ -13,6 +13,8 @@ export const FIELDS = [
   "lockSkewingY",
   "hasControls",
   "editable",
+  "backdrop",
+  "textShape",
 ];
 export const validSize = (n) => Number.isInteger(n) && n >= 64 && n <= 4096;
 

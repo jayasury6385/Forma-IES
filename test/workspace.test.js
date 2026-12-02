@@ -291,7 +291,7 @@ test("mounted workspace shares one canvas across assets, inspector, project hist
       assert.equal(store.getState().cursor, historyStart);
       assert.ok(worker.terminated);
       await click("Remove Background");
-      await click("Cancel removal");
+      await click("Cancel processing");
       assert.ok(worker.terminated);
       assert.equal(store.getState().cursor, historyStart);
       assert.equal(canvas.getActiveObject(), original);

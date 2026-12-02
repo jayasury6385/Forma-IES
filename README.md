@@ -72,3 +72,9 @@ The image inspector includes seven one-click filter presets with previews genera
 Choose **Resize** to search by platform, format or dimensions. Selecting one of the 14 presets fits the new artboard into the workspace. The custom form supports a locked aspect ratio with integer pixel rounding. **Background → Premium Palette** contains eight three-stop gradients and two matte solids.
 
 The font dropdown contains 40 Premium and 60 Normal Google families. These are editorial groupings. Visible rows request previews on opening or scrolling, and focusing or selecting a family also loads it. Local and imported fonts are available in their own section. The complete catalogs live in `src/data/fonts.js` and `src/data/presets.js`.
+
+### Poster and typography tools
+
+Select an unlocked image and choose **Split Poster (Text & Objects)** in Uploads or Properties. The first use downloads English OCR and foreground-segmentation models. Both run locally. The result occupies the original layer position, with editable text above the extracted subjects and a reconstructed background. Touching subjects can form one layer. OCR estimates lettering and surrounding pixels supply missing background detail. Undo restores the original image in one step.
+
+**Replace Image** accepts PNG, JPEG and WebP files and fits the replacement to the selected frame. For text, open **Text Back-Effects** to adjust a backdrop or choose a **Text Shapes** silhouette and layout. Double-click shaped text to edit the underlying words. Effects follow the text and are included in project JSON and bitmap exports.

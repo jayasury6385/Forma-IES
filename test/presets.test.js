@@ -17,13 +17,13 @@ import {
 import { normal, premium } from "../src/data/fonts.js";
 import { FIELDS } from "../src/editor/project.js";
 
-test("editor catalogs contain 100 unique fonts, 14 named sizes and 10 palette options", () => {
+test("editor catalogs contain 100 unique fonts, 14 named sizes and 22 palette options", () => {
   assert.equal(premium.length, 40);
   assert.equal(normal.length, 60);
   assert.equal(new Set([...premium, ...normal]).size, 100);
   assert.equal(canvasPresets.length, 14);
-  assert.equal(premiumPalette.length, 10);
-  assert.equal(premiumPalette.filter((p) => p.colors.length === 1).length, 2);
+  assert.equal(premiumPalette.length, 22);
+  assert.equal(premiumPalette.filter((p) => p.colors.length === 1).length, 3);
 });
 
 test("all image presets produce distinct pixels while preserving alpha and round-trip through Fabric JSON", async () => {

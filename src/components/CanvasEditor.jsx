@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import {
   Canvas,
   StaticCanvas,
+  util,
   FabricObject,
   ActiveSelection,
   Shadow,
@@ -652,7 +653,71 @@ export default function CanvasEditor({ notify }) {
       cancelRemoval() {
         removalJob?.abort();
       },
-      removeBackground() {
+      creativeText(field, value, preview = false) {
+        if (!["backdrop", "textShape"].includes(field)) return;
+        edit(
+          "Change text appearance",
+          (o) => {
+            if (!("fontFamily" in o)) return;
+            o.set(field, value);
+            o.dirty = true;
+          },
+          preview,
+        );
+      },
+      replaceImage(file) {
+        const image = canvas.getActiveObject();
+        if (image?.type !== "image" || image.locked) return;
+        return transaction(async () => {
+          const incoming = await readImage(
+            file,
+            { width, height },
+            null,
+            abort.signal,
+          );
+          const copy = await image.clone(FIELDS);
+          try {
+            await copy.setSrc(incoming.getSrc(), { signal: abort.signal });
+            if (canvas.getActiveObject() !== image)
+              throw new Error("Select the original image and try again.");
+            const ratioX = copy.width / image.width,
+              ratioY = copy.height / image.height;
+            copy.set({
+              left: image.left,
+              top: image.top,
+              angle: image.angle,
+              cropX: 0,
+              cropY: 0,
+              scaleX: image.scaleX / ratioX,
+              scaleY: image.scaleY / ratioY,
+            });
+            if (copy.clipPath && !copy.clipPath.absolutePositioned) {
+              util.applyTransformToObject(
+                copy.clipPath,
+                util.multiplyTransformMatrices(
+                  [ratioX, 0, 0, ratioY, 0, 0],
+                  copy.clipPath.calcOwnMatrix(),
+                ),
+              );
+            }
+            const index = canvas.getObjects().indexOf(image);
+            canvas.discardActiveObject();
+            canvas.remove(image);
+            canvas.insertAt(index, copy);
+            canvas.setActiveObject(copy);
+            copy.setCoords();
+            image.dispose();
+            commit("Replace image");
+          } finally {
+            incoming.dispose();
+            if (!copy.canvas) copy.dispose();
+          }
+        });
+      },
+      splitPoster() {
+        return controller.removeBackground(true);
+      },
+      removeBackground(split = false) {
         const image = canvas.getActiveObject();
         if (!image || image.type !== "image" || image.locked) return;
         return transaction(async () => {
@@ -663,6 +728,31 @@ export default function CanvasEditor({ notify }) {
           };
           onProgress({ stage: "Starting image engine", percent: null });
           try {
+            if (split) {
+              const { decomposePoster } =
+                await import("../utils/posterDecomposer");
+              const layers = await decomposePoster(image, {
+                signal: job.signal,
+                onProgress,
+                capacity: 501 - canvas.size(),
+              });
+              const index = canvas.getObjects().indexOf(image);
+              if (
+                canvas.getActiveObject() !== image ||
+                index < 0 ||
+                job.signal.aborted
+              ) {
+                layers.forEach((layer) => layer.dispose());
+                throw new Error("Select the original poster and try again.");
+              }
+              canvas.discardActiveObject();
+              canvas.remove(image);
+              canvas.insertAt(index, ...layers);
+              canvas.setActiveObject(layers.at(-1));
+              image.dispose();
+              commit("Split poster");
+              return;
+            }
             await replaceBackground(canvas, image, {
               signal: job.signal,
               onProgress,
@@ -671,7 +761,11 @@ export default function CanvasEditor({ notify }) {
             commit("Remove background");
           } catch (e) {
             if (!job.signal.aborted)
-              throw new Error("Background removal failed. " + e.message);
+              throw new Error(
+                (split
+                  ? "Poster split failed. "
+                  : "Background removal failed. ") + e.message,
+              );
           } finally {
             removalJob = null;
             if (!abort.signal.aborted) update({ removalProgress: null });

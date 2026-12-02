@@ -19,6 +19,7 @@
     "onnxruntime-web": "1.21.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "tesseract.js": "^7.0.0",
     "zustand": "5.1.0"
   },
   "devDependencies": {
