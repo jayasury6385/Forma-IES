@@ -1,3 +1,4 @@
+import { TextSurfaceControls } from "./TextSurfaceControls";
 import { useEffect, useRef, useState } from "react";
 import {
   AlignLeft,
@@ -458,6 +459,12 @@ function TextSettings({ object, execute, fonts }) {
         </div>
       </section>
       <TextEffectGallery execute={execute} />
+      <TextSurfaceControls
+        object={object}
+        execute={execute}
+        Slider={Slider}
+        ColorField={ColorField}
+      />
       <CreativeText
         object={object}
         execute={execute}

@@ -1782,3 +1782,8 @@ kbd {
     display: flex;
   }
 }
+.material-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
+.material-grid button { display:flex; align-items:center; gap:6px; text-align:left; padding:4px; border:1px solid var(--line); border-radius:6px; }
+.material-grid button[aria-pressed=true] { outline:2px solid #8967de; }
+.material-grid canvas { width:26px; height:30px; border-radius:3px; flex:none; }
+.material-grid span { line-height:1.2; font-size:.77rem; }

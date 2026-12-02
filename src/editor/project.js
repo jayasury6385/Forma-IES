@@ -15,6 +15,7 @@ export const FIELDS = [
   "editable",
   "backdrop",
   "textShape",
+  "frontOverlay",
 ];
 export const validSize = (n) => Number.isInteger(n) && n >= 64 && n <= 4096;
 

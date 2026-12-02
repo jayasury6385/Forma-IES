@@ -1,3 +1,4 @@
+import { MaterialPattern } from "../utils/textMaterials";
 import { useEffect, useRef } from "react";
 import {
   Canvas,
@@ -653,8 +654,16 @@ export default function CanvasEditor({ notify }) {
       cancelRemoval() {
         removalJob?.abort();
       },
+      material(name) {
+        edit("Apply text material", (o) => {
+          if ("fontFamily" in o)
+            applyTextStyle(o, {
+              fill: new MaterialPattern(name, Math.max(12, o.fontSize)),
+            });
+        });
+      },
       creativeText(field, value, preview = false) {
-        if (!["backdrop", "textShape"].includes(field)) return;
+        if (!["backdrop", "textShape", "frontOverlay"].includes(field)) return;
         edit(
           "Change text appearance",
           (o) => {

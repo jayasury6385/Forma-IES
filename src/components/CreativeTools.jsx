@@ -71,32 +71,26 @@ export function CreativeText({ object, execute, Slider, ColorField }) {
         {b && (
           <>
             <ColorField
-              label={
-                {
-                  Cloud: "Cloud fill",
-                  "Long extrusion": "Shadow color",
-                  "Ambient glow": "Glow color",
-                  "Brush stroke": "Brush color",
-                }[b.kind] || "Badge background"
-              }
+              label="Primary color"
               value={b.color}
               onChange={(color) => patch({ color })}
             />
-            {b.kind.includes("badge") && (
+            {
               <ColorField
-                label="Border color"
+                label="Secondary / border color"
                 value={b.border}
                 onChange={(border) => patch({ border })}
               />
-            )}
+            }
             {[
               ["Opacity", "opacity", 0, 1, 0.01],
+              ["Size / spread", "size", 0, 80],
               ...(b.kind === "Long extrusion"
                 ? [
                     ["Direction", "angle", 0, 360],
                     ["Depth", "depth", 0, 60],
                   ]
-                : [["Padding", "size", 0, 80]]),
+                : []),
               ...(b.kind === "Ambient glow"
                 ? [["Glow intensity", "intensity", 0, 50]]
                 : []),

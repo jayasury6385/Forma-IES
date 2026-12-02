@@ -1,0 +1,9 @@
+Dragon, horse and crown outlines are adapted from Font Awesome Free by Fonticons, Inc.
+https://fontawesome.com/license/free — CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+
+The following outlines are adapted from https://github.com/game-icons/icons
+under CC BY 3.0, https://creativecommons.org/licenses/by/3.0/
+Lorc: lion, wolf-howl, eagle-emblem, guitar.
+Delapouite: shark-bite, silver-bullet.
+Skoll: cobra, race-car.
+Paths have been normalized and rounded for canvas envelope sampling.
